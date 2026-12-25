@@ -49,6 +49,19 @@ arah itu mengembalikan ke arah sebelumnya yang masih ditahan.
 Tendang mercon (setelah punya Sandal Jepit, v0.3) dilakukan dengan berjalan menabrak
 mercon, tanpa tombol tambahan.
 
+Alur layar (v0.2):
+
+```
+Layar judul --Main (Enter)--> Arena --Esc--> Layar judul
+     |   ^
+Ganti baju (C) / Selesai (Esc)
+     v   |
+Layar kustomisasi
+```
+
+Di belakang layar judul dan kustomisasi, arena tetap berjalan dengan 8 bot sebagai
+tontonan. Layar hasil: Spasi atau Enter untuk ronde berikutnya, Esc kembali ke menu.
+
 ## 4. Aturan inti
 
 ### 4.1 Peta dan petak
@@ -231,8 +244,14 @@ Cara teknisnya (warna material diganti, penutup kepala dan aksesoris ditempel di
 kepala, motif sarung dan batik sebagai tekstur, animasi membal dibuat kode) dicatat di
 `docs/decisions/ADR-0006-three-js-3d-rendering.md`.
 
-Versi v0.1 memakai 8 tampilan contoh yang tetap, baju berwarna sesuai warna pemain.
-Layar kustomisasi masuk v0.2.
+Sejak v0.2:
+
+- Warna atasan, bawahan, dan kerudung dipilih dari palet tetap 12 warna yang tetap
+  terbaca di bawah cahaya malam arena, bukan color picker bebas.
+- Pemain dikenali dari penanda, bukan dari baju: cincin berwarna slot di bawah kaki dan
+  label di atas kepala ("P1" di mode lokal, username di mode online). Warna slot sama
+  dengan warna di HUD. Alasannya di `docs/decisions/ADR-0009-player-slot-markers.md`.
+- Pilihan pemain keyboard disimpan di browser. Bot memakai baju acak dari seed ronde.
 
 ## 7. Twist
 

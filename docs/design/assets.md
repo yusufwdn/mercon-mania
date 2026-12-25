@@ -134,3 +134,28 @@ file". Format yang aman di semua browser: mp3 atau ogg, mono, 44,1 kHz, puncak s
 -3 dB, tanpa jeda senyap di awal file.
 
 Tidak memakai rekaman takbir sebagai efek suara.
+
+## 10. Prompt awal Google Flow (referensi gaya)
+
+Empat aset pertama untuk langkah 1 alur produksi (Bagian 3). Prompt ditulis dalam
+bahasa Inggris karena generator gambar umumnya lebih patuh. Generate beberapa kali,
+pilih yang paling pas, lalu pakai hasil terpilih sebagai gambar referensi untuk aset
+berikutnya supaya gayanya seragam.
+
+Kalimat penutup yang sama untuk semua tekstur permukaan:
+
+```
+Seamless tileable texture, flat orthographic front view, no perspective, even soft
+lighting, no cast shadows, no text, no watermark, square image.
+```
+
+| Aset | Prompt |
+|---|---|
+| Sisi kardus (`tex_crate_side_1`) | Stylized cartoon cardboard box surface, warm brown corrugated cardboard with a strip of beige packing tape across the middle, slightly worn edges, hand-painted look with soft outlines, saturated warm colors. |
+| Tembok rumah (`tex_house_wall_1`) | Stylized cartoon wall of an Indonesian village house, plastered brick wall painted pastel green with small chipped spots showing red bricks underneath, hand-painted look with soft outlines, warm saturated colors. |
+| Lantai gang (`tex_gang_floor_1`) | Stylized cartoon paving blocks of a narrow Indonesian village alley, grey-brown interlocking concrete pavers with a few small cracks and tufts of grass, hand-painted look with soft outlines. |
+| Latar kampung (`bg_gang_panorama`) | Wide panoramic painting of an Indonesian village at night during Eid al-Fitr eve, rows of tiled roofs, strings of colorful festive lights, a mosque dome in the distance, fireworks in a deep purple night sky, warm cozy cartoon style, hand-painted, no people, no text. Ukuran acuan 4096 x 1024, tidak perlu tileable. |
+
+Setelah gaya cocok: simpan file mentah di luar repo (misalnya
+`C:/Personal/art/mercon-mania/raw/`), rapikan ke ukuran di Bagian 2, lalu taruh hasil
+akhirnya di `apps/web/src/assets/` dengan nama sesuai Bagian 8.
