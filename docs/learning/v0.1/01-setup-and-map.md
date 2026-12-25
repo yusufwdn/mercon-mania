@@ -4,6 +4,10 @@ Hasil akhir langkah ini: `pnpm dev` membuka peta Gang Kampung 21 x 15 berisi din
 tiang, kardus acak, dan 8 titik muncul. Tombol R membuat peta baru, dan seed tersimpan
 di URL sehingga peta yang sama bisa dibuka ulang.
 
+Catatan: tampilan Phaser 2D di langkah ini kemudian diganti tampilan 3D Three.js.
+Bagian logic (langkah 1-6 dan seluruh `packages/game`) tetap berlaku. Untuk tampilan,
+lanjutkan ke `02-switch-to-3d.md`.
+
 ## Langkah membangun dari nol
 
 ### 1. Siapkan pnpm

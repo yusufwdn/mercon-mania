@@ -1,10 +1,11 @@
 # Mercon Mania
 
-Game arena maze 2D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di malam
+Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di malam
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.1 dalam pengerjaan. Generator peta sudah jalan, gerak pemain menyusul.
+Status: v0.1 dalam pengerjaan. Generator peta dan arena 3D sudah jalan, gerak pemain
+menyusul.
 
 ## Menjalankan
 
@@ -21,8 +22,8 @@ pnpm build
 ## Struktur
 
 ```
-packages/game/   logic game TypeScript murni, tanpa Phaser dan tanpa DOM
-apps/web/        tampilan dan input (Phaser 3 + Vite)
+packages/game/   logic game TypeScript murni, tanpa Three.js dan tanpa DOM
+apps/web/        tampilan 3D dan input (Three.js + Vite)
 docs/            desain, keputusan arsitektur, catatan belajar
 ```
 
