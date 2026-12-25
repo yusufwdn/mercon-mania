@@ -53,7 +53,36 @@ Lokasi folder ditentukan saat aset pertama masuk (v0.2).
 | Tiang (tembok bata/pos ronda) | 1 | Sisi dan atas tiang | v0.2 |
 | Sisi kardus | 2 | Sisi kardus | v0.2 |
 | Atas kardus (lakban) | 1 | Permukaan atas kardus | v0.2 |
-| Latar kampung malam | 1 panorama | Di sekeliling arena, di luar peta | v0.2 |
+| Genteng atap | 1 | Atap rumah kampung di luar arena, diwarnai per rumah | v0.2 |
+| Latar kampung malam | 1 panorama | Layar judul dan layar kustomisasi | v0.2 |
+
+Nama file yang dikenali game (daftar lengkapnya `TEXTURE_NAMES` di
+`apps/web/src/render/textureFiles.ts`), disimpan di `apps/web/src/assets/textures/`
+dengan ekstensi `.png`, `.webp`, atau `.jpg`:
+
+| Nama file | Dipakai di | Kalau belum ada |
+|---|---|---|
+| `tex_gang_floor_1`, `tex_gang_floor_2` | Lantai, berselang-seling seperti papan catur | Dua warna polos. Kalau hanya variasi 1 yang ada, variasi 1 dipakai dua kali dengan yang kedua sedikit digelapkan |
+| `tex_house_wall_1` | Sisi tembok pinggir | Bata canvas |
+| `tex_house_wall_top_1` | Atas tembok pinggir | Memakai `tex_house_wall_1` |
+| `tex_pillar_1` | Semua sisi tiang | Bata canvas |
+| `tex_crate_side_1`, `tex_crate_side_2` | Sisi kardus, berselang-seling | Kardus canvas. Kalau variasi 2 belum ada, variasi 1 dipakai semua |
+| `tex_crate_top_1` | Atas kardus | Memakai sisi kardus |
+| `tex_fabric_sarung`, `tex_fabric_batik` | Sarung, sarung selempang, kemeja batik | Motif canvas |
+| `tex_roof_1` | Atap rumah kampung, abu-abu terang supaya bisa diwarnai | Genteng canvas |
+| `tex_house_wall_1` (juga) | Tembok rumah kampung, dicampur warna cat per rumah | Warna polos |
+
+File dengan nama lain tidak dipakai dan dicatat sebagai peringatan di console browser,
+supaya salah ketik langsung ketahuan.
+
+Latar arena (keputusan 5A): kamera melihat ke bawah dengan sudut 65 derajat dan tidak
+pernah melihat cakrawala, jadi panorama tegak di sekeliling arena hanya akan terlihat
+sebagai pita tipis. Gantinya, di luar tembok pinggir dibangun kampung dari bentuk dasar:
+gang tempat penonton berdiri, deretan rumah beratap genteng dengan jendela menyala, dan
+tali lampu hias. Penonton punya aktivitas acak (menonton, menabuh bedug, kembang api
+lidi, obor, mondar-mandir) dan bereaksi ke ledakan dan pemain gosong. Rinciannya di
+`docs/learning/v0.2/03-surroundings.md`. Lukisan panorama tetap dibuat, untuk latar
+layar judul dan layar kustomisasi.
 
 Latar berupa lukisan panorama lebar (acuan 4096 x 1024 px) berisi atap rumah, lampu
 hias, langit malam, dan kembang api di kejauhan. Arena Lapangan, Pinggir Kali, dan Pasar
@@ -137,7 +166,7 @@ Tidak memakai rekaman takbir sebagai efek suara.
 
 ## 10. Prompt awal Google Flow (referensi gaya)
 
-Empat aset pertama untuk langkah 1 alur produksi (Bagian 3). Prompt ditulis dalam
+Lima aset pertama untuk langkah 1 alur produksi (Bagian 3). Prompt ditulis dalam
 bahasa Inggris karena generator gambar umumnya lebih patuh. Generate beberapa kali,
 pilih yang paling pas, lalu pakai hasil terpilih sebagai gambar referensi untuk aset
 berikutnya supaya gayanya seragam.
@@ -154,6 +183,7 @@ lighting, no cast shadows, no text, no watermark, square image.
 | Sisi kardus (`tex_crate_side_1`) | Stylized cartoon cardboard box surface, warm brown corrugated cardboard with a strip of beige packing tape across the middle, slightly worn edges, hand-painted look with soft outlines, saturated warm colors. |
 | Tembok rumah (`tex_house_wall_1`) | Stylized cartoon wall of an Indonesian village house, plastered brick wall painted pastel green with small chipped spots showing red bricks underneath, hand-painted look with soft outlines, warm saturated colors. |
 | Lantai gang (`tex_gang_floor_1`) | Stylized cartoon paving blocks of a narrow Indonesian village alley, grey-brown interlocking concrete pavers with a few small cracks and tufts of grass, hand-painted look with soft outlines. |
+| Genteng (`tex_roof_1`) | Stylized cartoon clay roof tiles seen from above, overlapping rows of curved tiles in light neutral grey so they can be tinted in game, subtle shading between rows, hand-painted look with soft outlines. |
 | Latar kampung (`bg_gang_panorama`) | Wide panoramic painting of an Indonesian village at night during Eid al-Fitr eve, rows of tiled roofs, strings of colorful festive lights, a mosque dome in the distance, fireworks in a deep purple night sky, warm cozy cartoon style, hand-painted, no people, no text. Ukuran acuan 4096 x 1024, tidak perlu tileable. |
 
 Setelah gaya cocok: simpan file mentah di luar repo (misalnya
