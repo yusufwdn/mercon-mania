@@ -4,7 +4,27 @@ Game arena maze 2D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: tahap desain. Belum ada kode yang bisa dijalankan.
+Status: v0.1 dalam pengerjaan. Generator peta sudah jalan, gerak pemain menyusul.
+
+## Menjalankan
+
+Butuh Node 24 dan pnpm (`corepack enable pnpm`).
+
+```
+pnpm install
+pnpm dev          # http://localhost:5173
+pnpm test         # unit test logic game
+pnpm typecheck
+pnpm build
+```
+
+## Struktur
+
+```
+packages/game/   logic game TypeScript murni, tanpa Phaser dan tanpa DOM
+apps/web/        tampilan dan input (Phaser 3 + Vite)
+docs/            desain, keputusan arsitektur, catatan belajar
+```
 
 ## Dokumen
 
@@ -12,9 +32,4 @@ Status: tahap desain. Belum ada kode yang bisa dijalankan.
   roadmap versi.
 - [Aset](docs/design/assets.md): spesifikasi dan daftar aset visual dan audio.
 - [Keputusan arsitektur](docs/decisions/): catatan keputusan teknis (ADR).
-
-## Rencana teknis singkat
-
-- TypeScript, logic game murni yang terpisah dari tampilan.
-- Phaser 3 untuk tampilan dan input.
-- Mode lokal dulu (keyboard, gamepad, bot), online menyusul di v0.5.
+- [Langkah membangun](docs/learning/): catatan per langkah pengerjaan.

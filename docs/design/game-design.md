@@ -69,9 +69,12 @@ Tata letak dasar (bisa berbeda per peta):
 - Tiang dinding keras di setiap petak dengan koordinat x dan y genap (pola papan
   catur klasik).
 - Sekitar 65% petak lantai sisanya diisi kardus secara acak saat ronde dimulai.
-- Titik muncul 8 pemain: 4 pojok dan 4 tengah sisi. Setiap titik muncul dan 2 petak
-  di sebelahnya dijamin kosong supaya pemain bisa menaruh mercon pertama tanpa
-  langsung terjebak.
+- Titik muncul 8 pemain: 4 pojok dan 4 tengah sisi. Urutannya dipilih supaya pemain
+  tersebar rata: 2 pemain di pojok yang berseberangan, 4 pemain di keempat pojok.
+- Semua petak lantai yang bisa dicapai dalam 2 langkah dari titik muncul dijamin bebas
+  kardus. Contoh pojok kiri atas: (1,1), (2,1), (3,1), (1,2), (1,3). Dengan jangkauan
+  awal 2, area ini cukup untuk menaruh mercon pertama lalu berlindung di balik tiang.
+- Area aman dikosongkan untuk 8 titik muncul, berapa pun jumlah pemainnya.
 
 ### 4.2 Statistik pemain
 
@@ -124,11 +127,14 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
 
 ### 4.4 Gerakan
 
-- Pemain bergerak bebas (tidak meloncat petak per petak), tetapi bertabrakan dengan
-  grid.
-- Saat hampir lurus dengan lorong, posisi pemain digeser otomatis supaya masuk lorong
-  (corner sliding). Tanpa ini, pemain sering tersangkut di sudut tiang.
-- Detail angka toleransi diputuskan saat Fase 1 (lihat Bagian 12).
+- Gerakan berbasis lajur: pemain bergerak halus (tidak meloncat petak per petak),
+  tetapi selalu berada di garis tengah sebuah baris atau kolom.
+- Belok hanya bisa di dekat persimpangan. Kalau pemain menekan arah tegak lurus dan
+  jaraknya ke garis tengah lajur tujuan masih dalam toleransi (acuan awal 0,4 petak),
+  posisinya digeser otomatis ke lajur itu (corner sliding). Tanpa ini, pemain sering
+  tersangkut di sudut tiang.
+- Alasan teknis dan detailnya ada di
+  `docs/decisions/ADR-0005-lane-based-movement.md`.
 
 ### 4.5 Kena ledakan
 
@@ -258,7 +264,7 @@ Diputuskan saat fase yang bersangkutan dimulai.
 
 | Pertanyaan | Kapan |
 |---|---|
-| Toleransi corner sliding dan cara menghitung tabrakan | Fase 1 (v0.1) |
+| Angka toleransi corner sliding yang paling enak dirasakan (acuan awal 0,4 petak) | v0.1, saat playtest gerak |
 | Perilaku bot: seberapa pintar, apakah ada tingkat kesulitan | v0.1 |
 | Teknik pewarnaan pakaian: layer terpisah + tint, atau palette swap | v0.2, setelah uji coba aset Flow |
 | Sistem skor antar ronde dan layar hasil | v0.3 |
