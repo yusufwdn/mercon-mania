@@ -165,6 +165,29 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
   - v0.3 dan seterusnya: di menit terakhir arena menyempit (Barisan Bedug), sehingga
     ronde hampir selalu punya pemenang sebelum waktu habis.
 
+### 4.7 Bot
+
+Bot memakai aturan yang sama dengan pemain manusia: ia hanya "menekan tombol". Urutan
+pertimbangannya:
+
+1. Berdiri di jalur ledakan -> kabur ke petak aman terdekat yang sempat dicapai.
+2. Musuh di jalur ledakannya dan masih ada jalan kabur -> taruh mercon (dengan peluang).
+3. Power-up dekat yang bisa dicapai lewat petak aman -> ambil.
+4. Petak yang kalau dibom mengenai kardus atau musuh -> ke sana, taruh mercon, kabur.
+5. Tidak ada apa-apa -> jalan-jalan, kadang mendekati musuh.
+
+Bot tidak pernah menaruh mercon kalau tidak ada jalan kabur.
+
+| | Mudah | Normal | Susah |
+|---|---|---|---|
+| Berpikir ulang setiap | 0,4 detik | 0,2 detik | 0,1 detik |
+| Ragu-ragu | sering | jarang | tidak |
+| Sadar ledakan berantai | tidak | ya | ya |
+| Menyerang musuh di jalur ledakan | jarang | kadang | kadang, selalu kalau musuh terjebak |
+| Menghindari lorong buntu dekat musuh | tidak | tidak | ya |
+
+Angka awal, disetel saat playtest. Pada uji 8 bot, perbedaan antar level masih tipis.
+
 ## 5. Power-up
 
 Saat kardus hancur, ada peluang (acuan awal 30%) power-up muncul di petak itu. Pemain
@@ -288,7 +311,6 @@ Diputuskan saat fase yang bersangkutan dimulai.
 | Pertanyaan | Kapan |
 |---|---|
 | Angka toleransi corner sliding yang paling enak dirasakan (acuan awal 0,4 petak) | v0.1, saat playtest gerak |
-| Perilaku bot: seberapa pintar, apakah ada tingkat kesulitan | v0.1 |
 | Perlu siluet untuk pemain yang tertutup blok, atau sudut kamera dan tinggi blok sudah cukup | v0.1, saat playtest gerak |
 | Bentuk rambut dari bentuk dasar (cepak, keriting, dan lain-lain) yang tetap terbaca dari jauh | v0.2 |
 | Sistem skor antar ronde dan layar hasil | v0.3 |
