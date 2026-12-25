@@ -97,8 +97,10 @@ tanpa batas, satu mercon bisa menyapu satu baris penuh.
 
 - Pemain menaruh mercon di petak tempat ia berdiri. Satu petak hanya bisa berisi
   satu mercon.
-- Mercon tidak bisa dilewati, kecuali oleh pemain yang baru saja menaruhnya dan masih
-  berdiri di petak itu (supaya tidak langsung terjebak).
+- Mercon tidak bisa dilewati, kecuali oleh pemain yang masih berdiri di petak itu
+  (biasanya yang baru menaruhnya). Pemain itu bisa berjalan keluar, tetapi tidak bisa
+  masuk kembali. Ini otomatis dari aturan gerak yang hanya memeriksa petak berikutnya
+  (ADR-0005).
 - Sumbu: 2,5 detik, lalu meledak. (Angka awal, diatur ulang saat playtest.)
 - Bentuk ledakan: plus (+), menjalar ke 4 arah sejauh jangkauan pemain yang
   menaruhnya.
@@ -122,11 +124,15 @@ Peta kosong:                 Ada penghalang:
 Aturan penjalaran per arah, diperiksa petak demi petak dari dekat ke jauh:
 
 1. Dinding keras -> berhenti, petak itu tidak kena.
-2. Kardus -> kardus hancur, berhenti di petak itu.
+2. Kardus -> kardus hancur, berhenti di petak itu. Petak kardus tidak ikut menyala,
+   supaya power-up yang muncul dari kardus tidak langsung terbakar api yang sama.
 3. Mercon lain -> mercon itu ikut meledak saat itu juga (ledakan berantai), api tetap
    menjalar.
 4. Power-up tergeletak -> power-up hancur, api tetap menjalar.
 5. Pemain -> pemain terkena, api tetap menjalar.
+
+Beberapa mercon yang meledak di tick yang sama memakai peta sebelum ledakan: kardus yang
+hancur di tick itu tetap menghalangi mercon lain di tick yang sama.
 
 Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian lain
 (jenis mercon, Mercon Tembus) bisa ditambah tanpa membongkar logic.
