@@ -1,37 +1,37 @@
 import {
+  Bot,
   createMatch,
   GANG_KAMPUNG_CONFIG,
-  NO_INPUT,
   type GameEvent,
   type GameState,
   type PlayerInput,
 } from "@mercon-mania/game";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { MatchRunner } from "./match/MatchRunner";
-import { readPlayerCountFromUrl } from "./playerCount";
 import { GameView } from "./render/GameView";
 import { createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
 import { Hud } from "./ui/Hud";
 import { ResultOverlay } from "./ui/ResultOverlay";
+import { readLocalOptions } from "./urlOptions";
 
 // Titik masuk aplikasi web. Tugasnya hanya merangkai: membuat ronde dari seed, membaca
-// keyboard, menjalankan game loop, dan meneruskan state ke GameView, HUD, dan layar hasil.
-// Aturan game ada di @mercon-mania/game, detail Three.js ada di GameView.
+// keyboard dan bot, menjalankan game loop, dan meneruskan state ke GameView, HUD, dan
+// layar hasil. Aturan game dan otak bot ada di @mercon-mania/game, detail Three.js ada
+// di GameView.
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
 const RESULT_DELAY_MS = 1500;
-
-/** Jumlah pemain keyboard: P1 dan P2. */
-const KEYBOARD_PLAYERS = 2;
 
 /** Waktu frame saat event roundEnded diterima, null selama ronde berjalan. */
 let roundEndedAtMs: number | null = null;
 /** Diisi tombol R, dikerjakan di awal frame berikutnya. */
 let newMapRequested = false;
+/** Bot untuk slot setelah pemain keyboard. Dibuat ulang setiap ronde di startMatch(). */
+let bots: Bot[] = [];
 
-const playerCount = readPlayerCountFromUrl();
+const options = readLocalOptions();
 const view = new GameView(requireElement("game"));
-const hud = new Hud(requireElement("hud"), requireElement("help"), KEYBOARD_PLAYERS);
+const hud = new Hud(requireElement("hud"), requireElement("help"), options.humanCount);
 const overlay = new ResultOverlay(document.body);
 const keyboard = new KeyboardInput(window);
 const runner = new MatchRunner(startMatch(readSeedFromUrl() ?? createRandomSeed()));
@@ -69,19 +69,24 @@ function requireElement(id: string): HTMLElement {
 }
 
 /**
- * Membuat ronde baru dari seed, menyimpan seed ke URL, membangun tampilannya, dan
- * mengembalikan HUD, layar hasil, dan keyboard ke keadaan awal. Mengembalikan state awal
- * untuk MatchRunner.
+ * Membuat ronde baru dari seed, menyimpan seed ke URL, membangun tampilannya, membuat
+ * bot baru, dan mengembalikan HUD, layar hasil, dan keyboard ke keadaan awal.
+ * Mengembalikan state awal untuk MatchRunner.
+ *
+ * Bot memakai seed ronde, jadi membuka ulang ?seed= yang sama memberi bot yang sama.
  *
  * Saat ganti ronde, fungsi ini dipanggil di awal frame, bukan langsung dari listener
  * keyboard. Jadi semua listener untuk tekanan tombol yang sama sudah selesai berjalan,
  * dan clearPresses() pasti membuang Spasi atau Enter yang dipakai menutup layar hasil.
  */
 function startMatch(seed: number): GameState {
-  const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount }, seed);
+  const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: options.playerCount }, seed);
+  bots = state.players
+    .filter((player) => player.id >= options.humanCount)
+    .map((player) => new Bot(player.id, options.botDifficulty, seed));
   writeSeedToUrl(seed);
   view.showMatch(state);
-  hud.showHelp(seed);
+  hud.showHelp(seed, options);
   overlay.hide();
   keyboard.clearPresses();
   roundEndedAtMs = null;
@@ -98,18 +103,17 @@ function handleRoundEnd(events: readonly GameEvent[], state: GameState, timeMs: 
   }
   const delayPassed = roundEndedAtMs !== null && timeMs - roundEndedAtMs >= RESULT_DELAY_MS;
   if (delayPassed && !overlay.isVisible && state.result !== null) {
-    overlay.show(state.result);
+    overlay.show(state.result, options.humanCount);
   }
 }
 
 /**
- * Input untuk semua pemain: pemain keyboard di depan, sisanya diam. Langkah 6 mengganti
- * "diam" dengan keputusan bot. Dipanggil MatchRunner tepat sebelum setiap tick.
+ * Input untuk semua pemain, urut id: pemain keyboard di depan, lalu bot.
+ * Dipanggil MatchRunner tepat sebelum setiap tick, jadi runner.current di sini adalah
+ * state yang akan dimajukan tick berikutnya, dan bot memutuskan dari state itu.
  */
 function collectInputs(): PlayerInput[] {
-  const inputs = keyboard.getInputs().slice(0, playerCount);
-  while (inputs.length < playerCount) {
-    inputs.push(NO_INPUT);
-  }
-  return inputs;
+  const humanInputs = keyboard.getInputs().slice(0, options.humanCount);
+  const botInputs = bots.map((bot) => bot.decide(runner.current));
+  return [...humanInputs, ...botInputs];
 }

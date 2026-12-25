@@ -1,5 +1,6 @@
 import type { RoundResult } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
+import { playerLabel } from "./labels";
 
 /** Tombol untuk lanjut ke ronde berikutnya: tombol mercon P1 dan P2. */
 const CONTINUE_KEYS = new Set(["Space", "Enter"]);
@@ -43,9 +44,12 @@ export class ResultOverlay {
     return this.visible;
   }
 
-  /** Menampilkan hasil ronde. */
-  show(result: RoundResult): void {
-    const { text, color } = describeResult(result);
+  /**
+   * Menampilkan hasil ronde. humanCount dipakai untuk menandai pemenang bot,
+   * misalnya "P3 (bot) menang!".
+   */
+  show(result: RoundResult, humanCount: number): void {
+    const { text, color } = describeResult(result, humanCount);
     this.title.textContent = text;
     this.title.style.color = color;
     this.root.hidden = false;
@@ -71,17 +75,17 @@ export class ResultOverlay {
 }
 
 /** Kalimat dan warna judul untuk setiap jenis hasil. */
-function describeResult(result: RoundResult): { text: string; color: string } {
+function describeResult(result: RoundResult, humanCount: number): { text: string; color: string } {
   switch (result.reason) {
     case "lastStanding":
       return {
-        text: `P${result.winnerId + 1} menang!`,
+        text: `${playerLabel(result.winnerId, humanCount)} menang!`,
         color: colorToCss(PLAYER_COLORS[result.winnerId] ?? 0xffd166),
       };
     case "allBurned":
       return { text: "Seri! Semua gosong.", color: "#ffd166" };
     case "timeUp": {
-      const names = result.survivorIds.map((id) => `P${id + 1}`).join(", ");
+      const names = result.survivorIds.map((id) => playerLabel(id, humanCount)).join(", ");
       const text =
         result.survivorIds.length === 1
           ? `Waktu habis! ${names} bertahan sampai akhir.`

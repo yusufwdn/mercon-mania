@@ -1,9 +1,10 @@
 import { TICKS_PER_SECOND, TILE_UNITS, type GameState, type PlayerState } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
+import { DIFFICULTY_LABELS, type LocalOptions } from "../urlOptions";
 
 /**
  * Bar informasi di atas layar: judul, sisa waktu, jumlah pemain hidup, dan statistik
- * pemain keyboard (P1 dan P2).
+ * pemain keyboard (P1, dan P2 kalau main berdua).
  *
  * Dibuat sekali dari main.ts. update() dipanggil setiap frame, tetapi teks di DOM hanya
  * diubah kalau isinya berubah. Mengubah DOM 60 kali per detik padahal isinya sama hanya
@@ -37,10 +38,21 @@ export class Hud {
     this.help = help;
   }
 
-  /** Menampilkan petunjuk tombol dan seed ronde. Dipanggil saat ronde baru dimulai. */
-  showHelp(seed: number): void {
-    this.help.textContent =
-      `P1: W A S D + Spasi  |  P2: panah + Enter  |  R = peta baru  |  seed ${seed}`;
+  /**
+   * Menampilkan petunjuk tombol, jumlah dan level bot, dan seed ronde. Dipanggil saat
+   * ronde baru dimulai.
+   */
+  showHelp(seed: number, options: LocalOptions): void {
+    const parts = ["P1: W A S D + Spasi"];
+    if (options.humanCount >= 2) {
+      parts.push("P2: panah + Enter");
+    }
+    const botCount = options.playerCount - options.humanCount;
+    if (botCount > 0) {
+      parts.push(`${botCount} bot ${DIFFICULTY_LABELS[options.botDifficulty]}`);
+    }
+    parts.push("R = peta baru", `seed ${seed}`);
+    this.help.textContent = parts.join("  |  ");
   }
 
   /** Menyamakan isi HUD dengan state terbaru. */
