@@ -37,6 +37,9 @@ import {
 import { COLORS, PLAYER_COLORS } from "./palette";
 import { disposeObjectTree } from "./dispose";
 import { buildPlayerMarker } from "./playerMarker";
+import { buildSurroundings, type Surroundings } from "./surroundings/buildSurroundings";
+import { SpectatorCrowd } from "./surroundings/SpectatorCrowd";
+import { planSurroundings, streetRect } from "./surroundings/surroundingsPlan";
 
 /**
  * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
@@ -104,6 +107,11 @@ export class GameView {
   private readonly powerUps = new Map<string, PowerUpModel>();
   /** Waktu (ms) saat setiap pemain terlihat gosong, untuk menghilangkannya setelahnya. */
   private readonly burnedAtMs = new Map<number, number>();
+  /** Kampung dan penonton di luar arena. Ikut matchRoot, jadi dilepas bersama ronde. */
+  private surroundings: Surroundings | null = null;
+  private crowd: SpectatorCrowd | null = null;
+  /** Waktu frame terakhir, dipakai saat event datang (event tidak membawa waktu). */
+  private lastFrameMs = 0;
 
   private mapWidth = 1;
   private mapHeight = 1;
@@ -131,10 +139,11 @@ export class GameView {
    * Membangun tampilan untuk ronde baru: peta, lalu satu karakter dan satu penanda per
    * pemain. Ronde lama dihapus dari scene dan memorinya dilepas.
    * Dipanggil dari main.ts saat ronde dimulai atau saat tombol R ditekan.
-   * Input: state awal ronde dan tampilan setiap pemain (urut id). Melempar Error kalau
-   * ada pemain tanpa tampilan.
+   * Input: state awal ronde, tampilan setiap pemain (urut id), dan seed ronde untuk
+   * susunan kampung dan penonton (seed sama -> susunan sama). Melempar Error kalau ada
+   * pemain tanpa tampilan.
    */
-  showMatch(state: GameState, appearances: readonly PlayerAppearance[]): void {
+  showMatch(state: GameState, appearances: readonly PlayerAppearance[], roundSeed: number): void {
     if (this.matchRoot !== null) {
       this.scene.remove(this.matchRoot);
       disposeObjectTree(this.matchRoot);
@@ -157,6 +166,7 @@ export class GameView {
       this.characters.push(character);
       this.markers.push(marker);
     }
+    this.addSurroundings(map3d.root, state, roundSeed);
     this.scene.add(map3d.root);
     this.matchRoot = map3d.root;
     // Mercon, api, dan power-up memakai koordinat petak yang sama dengan peta.
@@ -178,8 +188,8 @@ export class GameView {
         this.crates.get(index)?.removeFromParent();
         this.crates.delete(index);
       }
-      // bombPlaced, bombExploded, playerBurned: nanti untuk suara dan efek partikel.
     }
+    this.crowd?.react(events, this.lastFrameMs);
   }
 
   /**
@@ -190,6 +200,9 @@ export class GameView {
    * dan waktu frame untuk animasi.
    */
   draw(previous: GameState, current: GameState, alpha: number, timeMs: number): void {
+    this.lastFrameMs = timeMs;
+    this.surroundings?.animate(timeMs);
+    this.crowd?.animate(timeMs);
     current.players.forEach((player, index) => {
       const character = this.characters[index];
       const marker = this.markers[index];
@@ -233,6 +246,17 @@ export class GameView {
    */
   start(onFrame: (timeMs: number) => void): void {
     this.renderer.setAnimationLoop(onFrame);
+  }
+
+  /**
+   * Menambahkan kampung (rumah, lampu hias) dan penonton ke Group peta. Koordinatnya
+   * koordinat petak, sama seperti isi peta, jadi tidak perlu digeser lagi.
+   */
+  private addSurroundings(mapRoot: Group, state: GameState, roundSeed: number): void {
+    const plan = planSurroundings(state.map.width, state.map.height, roundSeed);
+    this.surroundings = buildSurroundings(plan, streetRect(state.map.width, state.map.height));
+    this.crowd = new SpectatorCrowd(plan.spectators);
+    mapRoot.add(this.surroundings.root, this.crowd.root);
   }
 
   /**

@@ -194,7 +194,7 @@ function startMatch(seed: number, humans: number): GameState {
   bots = state.players
     .filter((player) => player.id >= matchHumans)
     .map((player) => new Bot(player.id, options.botDifficulty, seed));
-  view.showMatch(state, buildAppearances(state, seed));
+  view.showMatch(state, buildAppearances(state, seed), seed);
   overlay.hide();
   keyboard.clearPresses();
   roundEndedAtMs = null;

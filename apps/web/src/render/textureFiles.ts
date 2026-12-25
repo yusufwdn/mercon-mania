@@ -13,6 +13,7 @@ export const TEXTURE_NAMES = [
   "tex_crate_top_1",
   "tex_fabric_sarung",
   "tex_fabric_batik",
+  "tex_roof_1",
 ] as const;
 
 export type TextureName = (typeof TEXTURE_NAMES)[number];

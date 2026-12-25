@@ -118,3 +118,33 @@ export function createBatikTexture(): CanvasTexture {
   texture.repeat.set(2, 1);
   return texture;
 }
+
+/**
+ * Genteng atap: deretan sisik melengkung, abu-abu terang supaya bisa diwarnai material
+ * (terakota, merah tua, cokelat, seng). Dipakai buildSurroundings.ts kalau file
+ * tex_roof_1 belum ada. Satu tekstur dipakai semua atap dalam satu ronde.
+ */
+export function createRoofTexture(): CanvasTexture {
+  const texture = createCanvasTexture((ctx, size) => {
+    ctx.fillStyle = "#e6e6e6";
+    ctx.fillRect(0, 0, size, size);
+    const rows = 4;
+    const tilesPerRow = 4;
+    const rowHeight = size / rows;
+    const tileWidth = size / tilesPerRow;
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.lineWidth = 3;
+    for (let row = 0; row < rows; row++) {
+      const offset = row % 2 === 0 ? 0 : tileWidth / 2;
+      for (let i = -1; i <= tilesPerRow; i++) {
+        const x = i * tileWidth + offset;
+        ctx.beginPath();
+        ctx.arc(x + tileWidth / 2, row * rowHeight, tileWidth / 2, 0, Math.PI);
+        ctx.stroke();
+      }
+    }
+  });
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  return texture;
+}
