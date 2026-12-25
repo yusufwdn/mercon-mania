@@ -1,0 +1,222 @@
+import type { SoundTarget } from "./AudioEngine";
+import { playNoise, playTone } from "./synth";
+
+/** Suara yang dipicu kejadian di game. */
+export type EffectSoundName =
+  | "bombPlaced"
+  | "explosion"
+  | "crateBreak"
+  | "playerBurned"
+  | "powerUpCollected"
+  | "roundEnded";
+
+/** Suara latar suasana malam takbiran, dimainkan AmbientScheduler. */
+export type AmbientSoundName = "cricket" | "distantBedug" | "distantFirecrackers";
+
+export type SoundName = EffectSoundName | AmbientSoundName;
+
+/**
+ * Resep satu suara sintesis. `intensity` 1 untuk satu kejadian; lebih besar kalau
+ * beberapa kejadian sejenis digabung jadi satu bunyi (misalnya 4 ledakan berantai di
+ * tick yang sama -> satu ledakan intensity 4 yang lebih panjang dan tebal).
+ */
+export type SoundRecipe = (target: SoundTarget, intensity: number) => void;
+
+/**
+ * Mengalikan `value` dengan faktor acak di sekitar 1, selisih paling banyak `amount`
+ * (0.1 = plus minus 10 persen). Supaya suara yang sering muncul tidak terdengar seperti
+ * rekaman yang diputar ulang.
+ */
+function vary(value: number, amount: number): number {
+  return value * (1 + (Math.random() * 2 - 1) * amount);
+}
+
+/** Mercon ditaruh: "tuk" di tanah, lalu sumbu mulai mendesis. */
+function bombPlaced(target: SoundTarget): void {
+  playTone(target, { wave: "sine", startHz: vary(190, 0.05), endHz: 90, durationSec: 0.08, volume: 0.5 });
+  playNoise(target, {
+    filter: "highpass",
+    startHz: 3500,
+    endHz: 6500,
+    durationSec: 0.7,
+    volume: 0.1,
+    attackSec: 0.05,
+    delaySec: 0.04,
+  });
+}
+
+/**
+ * DOR: tiga lapis yang dibunyikan bersamaan.
+ * 1. Letusan: noise tinggi yang sangat pendek, memberi kesan "tajam".
+ * 2. Badan ledakan: noise yang filternya turun dari terang ke gelap, terdengar menggelegar.
+ * 3. Dentum: nada sangat rendah yang turun, terasa di dada (dan subwoofer).
+ */
+function explosion(target: SoundTarget, intensity: number): void {
+  const extra = Math.min(intensity - 1, 4);
+  const length = 0.55 + extra * 0.12;
+  const pitch = vary(1, 0.1);
+  const loudness = 1 + extra * 0.08;
+  playNoise(target, { filter: "highpass", startHz: 1800, endHz: 1200, durationSec: 0.06, volume: 0.35 * loudness });
+  playNoise(target, {
+    filter: "lowpass",
+    startHz: 3500 * pitch,
+    endHz: 160,
+    durationSec: length,
+    volume: 0.45 * loudness,
+    attackSec: 0.003,
+  });
+  playTone(target, {
+    wave: "sine",
+    startHz: 130 * pitch,
+    endHz: 38,
+    durationSec: length * 0.7,
+    volume: 0.45 * loudness,
+    attackSec: 0.003,
+  });
+}
+
+/** Kardus atau peti kayu pecah: beberapa "krak" pendek beruntun, ditambah ketukan kayu. */
+function crateBreak(target: SoundTarget): void {
+  const cracks = [0, 0.03, 0.075];
+  cracks.forEach((delaySec) => {
+    playNoise(target, {
+      filter: "bandpass",
+      startHz: vary(1400, 0.25),
+      endHz: 700,
+      durationSec: 0.06,
+      volume: 0.8,
+      q: 3,
+      delaySec,
+    });
+  });
+  playTone(target, { wave: "square", startHz: vary(240, 0.1), endHz: 110, durationSec: 0.07, volume: 0.15 });
+}
+
+/** Pemain gosong: desis terbakar ditambah nada "uwaa" yang melorot, nadanya kartun. */
+function playerBurned(target: SoundTarget): void {
+  playNoise(target, {
+    filter: "bandpass",
+    startHz: 2500,
+    endHz: 1200,
+    durationSec: 0.45,
+    volume: 0.5,
+    q: 2,
+  });
+  playTone(target, {
+    wave: "sawtooth",
+    startHz: vary(620, 0.08),
+    endHz: 110,
+    durationSec: 0.6,
+    volume: 0.3,
+    attackSec: 0.02,
+    delaySec: 0.05,
+  });
+}
+
+/** Ambil power-up: tiga nada naik (do-mi-sol oktaf tinggi). */
+function powerUpCollected(target: SoundTarget): void {
+  const notes = [1047, 1319, 1568];
+  notes.forEach((hz, index) => {
+    playTone(target, {
+      wave: "triangle",
+      startHz: hz,
+      endHz: hz,
+      durationSec: 0.18,
+      volume: 0.3,
+      delaySec: index * 0.07,
+    });
+  });
+}
+
+/** Satu pukulan bedug: dentum rendah, kulit yang bergetar, dan "dug" di awal. */
+function bedugHit(target: SoundTarget, delaySec: number, volume: number): void {
+  playTone(target, { wave: "sine", startHz: 95, endHz: 52, durationSec: 0.8, volume, delaySec });
+  playTone(target, { wave: "triangle", startHz: 190, endHz: 120, durationSec: 0.3, volume: volume * 0.3, delaySec });
+  playNoise(target, {
+    filter: "lowpass",
+    startHz: 600,
+    endHz: 150,
+    durationSec: 0.12,
+    volume: volume * 0.6,
+    delaySec,
+  });
+}
+
+/** Ronde selesai: bedug "dung ... dung-dung". */
+function roundEnded(target: SoundTarget): void {
+  bedugHit(target, 0, 0.65);
+  bedugHit(target, 0.45, 0.5);
+  bedugHit(target, 0.7, 0.65);
+}
+
+/** Jangkrik: 3 sampai 4 "krik" sangat pendek di nada tinggi. */
+function cricket(target: SoundTarget): void {
+  const hz = vary(4600, 0.05);
+  const pulses = Math.random() < 0.5 ? 3 : 4;
+  for (let i = 0; i < pulses; i++) {
+    playTone(target, {
+      wave: "sine",
+      startHz: hz,
+      endHz: hz,
+      durationSec: 0.025,
+      volume: 0.025,
+      attackSec: 0.004,
+      delaySec: i * 0.045,
+    });
+  }
+}
+
+/** Bedug dari masjid jauh: satu atau dua pukulan, pelan. */
+function distantBedug(target: SoundTarget): void {
+  bedugHit(target, 0, 0.16);
+  if (Math.random() < 0.5) {
+    bedugHit(target, 0.5, 0.12);
+  }
+}
+
+/**
+ * Mercon tetangga dari kejauhan: kadang satu letusan, kadang renteng (5 sampai 12
+ * letusan kecil dengan jeda tidak rata). Disaring lowpass supaya terdengar jauh.
+ */
+function distantFirecrackers(target: SoundTarget): void {
+  const isRenteng = Math.random() < 0.6;
+  const count = isRenteng ? 5 + Math.floor(Math.random() * 8) : 1;
+  let delaySec = 0;
+  for (let i = 0; i < count; i++) {
+    playNoise(target, {
+      filter: "lowpass",
+      startHz: vary(1400, 0.3),
+      endHz: 200,
+      durationSec: 0.09,
+      volume: vary(0.14, 0.3),
+      delaySec,
+    });
+    delaySec += vary(0.07, 0.5);
+  }
+}
+
+/** Resep sintesis untuk setiap suara. SoundBank memakai ini selama belum diganti file. */
+export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
+  bombPlaced,
+  explosion,
+  crateBreak,
+  playerBurned,
+  powerUpCollected,
+  roundEnded,
+  cricket,
+  distantBedug,
+  distantFirecrackers,
+};
+
+/** Label untuk sound lab dan pesan log. */
+export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
+  bombPlaced: "Mercon ditaruh",
+  explosion: "Ledakan",
+  crateBreak: "Kardus pecah",
+  playerBurned: "Pemain gosong",
+  powerUpCollected: "Ambil power-up",
+  roundEnded: "Ronde selesai",
+  cricket: "Jangkrik",
+  distantBedug: "Bedug jauh",
+  distantFirecrackers: "Mercon tetangga",
+};

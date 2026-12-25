@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="id">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Mercon Mania - Sound Lab</title>
+    <style>
+      body {
+        margin: 0;
+        padding: 24px 32px 48px;
+        background: #1b1220;
+        color: #e8dcc8;
+        font-family: Arial, sans-serif;
+        max-width: 860px;
+      }
+      h1 {
+        color: #ffd166;
+        margin: 0 0 4px;
+      }
+      h2 {
+        color: #ffd166;
+        font-size: 18px;
+        margin: 28px 0 6px;
+      }
+      p {
+        margin: 4px 0 10px;
+        color: #b8a99a;
+        line-height: 1.45;
+      }
+      button,
+      select {
+        background: #3a2a44;
+        color: #e8dcc8;
+        border: 1px solid #5c4668;
+        border-radius: 6px;
+        padding: 8px 14px;
+        margin: 4px 6px 4px 0;
+        font-size: 14px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #4d3859;
+      }
+      label {
+        margin-right: 16px;
+        cursor: pointer;
+      }
+      #status {
+        display: inline-block;
+        padding: 4px 10px;
+        border-radius: 6px;
+        background: #3a2a44;
+        font-size: 14px;
+      }
+      .tag {
+        font-size: 12px;
+        color: #8f7f9a;
+      }
+      code {
+        color: #ffd166;
+      }
+    </style>
+  </head>
+  <body>
+    <h1>Sound Lab</h1>
+    <p>
+      Alat dev untuk mendengar dan menyetel suara. Tidak ikut <code>pnpm build</code>.
+      Browser baru mengizinkan suara setelah ada klik atau tombol, jadi klik tombol apa saja
+      dulu. <code>M</code> = mute.
+    </p>
+    <span id="status"></span>
+
+    <h2>Efek suara</h2>
+    <p>Setiap klik sedikit berbeda (nada dan noise diacak), supaya tidak terdengar seperti rekaman yang diulang.</p>
+    <div id="effects"></div>
+
+    <h2>Ledakan berantai</h2>
+    <p>
+      Empat mercon meledak di tick yang sama. "Ditumpuk" memainkan 4 ledakan sekaligus,
+      "digabung" memainkan satu ledakan intensity 4 yang lebih panjang.
+    </p>
+    <button data-chain="stacked">4 ditumpuk</button>
+    <button data-chain="merged">4 digabung</button>
+
+    <h2>Arah suara</h2>
+    <p>
+      Mode berlaku untuk semua tombol di halaman ini. Paling terasa dengan headphone.
+      Stereo = geser kiri-kanan. HRTF = cara Three.js memberi suara posisi 3D.
+    </p>
+    <div>
+      <label><input type="radio" name="spatial" value="mono" /> Mono</label>
+      <label><input type="radio" name="spatial" value="stereo" checked /> Stereo</label>
+      <label><input type="radio" name="spatial" value="hrtf" /> HRTF (3D)</label>
+    </div>
+    <button data-pan="-0.8">Kiri</button>
+    <button data-pan="0">Tengah</button>
+    <button data-pan="0.8">Kanan</button>
+    <button id="sweep">Sapu kiri -> kanan</button>
+
+    <h2>Suasana malam</h2>
+    <p>Jangkrik, bedug masjid jauh, dan mercon tetangga, diacak terus-menerus.</p>
+    <button id="ambient">Nyalakan suasana</button>
+
+    <h2>Ganti dengan file</h2>
+    <p>
+      Pilih suara, lalu pilih file mp3, wav, atau ogg. Klik tombol suara di atas untuk
+      mendengar file itu menggantikan sintesis. File hanya dibaca browser, tidak diunggah
+      ke mana pun, dan hilang saat halaman di-refresh.
+    </p>
+    <select id="file-target"></select>
+    <input id="file-input" type="file" accept="audio/*" />
+    <button id="file-reset">Balik ke sintesis</button>
+    <p id="file-message" class="tag"></p>
+
+    <script type="module" src="/src/soundLab.ts"></script>
+  </body>
+</html>
