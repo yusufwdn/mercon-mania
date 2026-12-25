@@ -1,0 +1,9 @@
+# Semua file teks disimpan dan di-checkout dengan akhir baris LF.
+* text=auto eol=lf
+
+*.png binary
+*.jpg binary
+*.webp binary
+*.mp3 binary
+*.ogg binary
+*.wav binary
