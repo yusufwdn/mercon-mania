@@ -12,6 +12,7 @@ import { loadLook } from "./character/lookStorage";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { MatchRunner } from "./match/MatchRunner";
 import { GameView, type PlayerAppearance } from "./render/GameView";
+import { loadTextureLibrary } from "./render/textureLibrary";
 import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
 import { Hud } from "./ui/Hud";
@@ -51,6 +52,10 @@ let newMapRequested = false;
 let menuRequested = false;
 /** Bot untuk slot setelah pemain keyboard. Dibuat ulang setiap ronde di startMatch(). */
 let bots: Bot[] = [];
+
+// Tekstur dari file dimuat dulu, karena ronde pertama (dibangun beberapa baris di bawah)
+// langsung memakainya. File yang belum ada diganti tekstur canvas, jadi ini tidak gagal.
+await loadTextureLibrary();
 
 const options = readLocalOptions();
 const view = new GameView(requireElement("game"));

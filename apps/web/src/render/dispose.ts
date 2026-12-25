@@ -1,4 +1,5 @@
 import { Group, Material, Mesh, MeshStandardMaterial, Sprite, SpriteMaterial } from "three";
+import { isSharedTexture } from "./textureLibrary";
 
 /**
  * Melepas geometri, material, dan tekstur sebuah objek beserta seluruh anaknya dari
@@ -6,6 +7,7 @@ import { Group, Material, Mesh, MeshStandardMaterial, Sprite, SpriteMaterial } f
  * berkali-kali membuat memori GPU terus naik.
  *
  * Dipanggil dari: GameView (ganti ronde) dan CharacterPreview (ganti baju, tutup layar).
+ * Tekstur dari textureLibrary dilewati karena dipakai bersama semua ronde.
  */
 export function disposeObjectTree(root: Group): void {
   const materials = new Set<Material>();
@@ -22,8 +24,9 @@ export function disposeObjectTree(root: Group): void {
     }
   });
   materials.forEach((material) => {
-    if (material instanceof MeshStandardMaterial || material instanceof SpriteMaterial) {
-      material.map?.dispose();
+    const isTextured = material instanceof MeshStandardMaterial || material instanceof SpriteMaterial;
+    if (isTextured && material.map !== null && !isSharedTexture(material.map)) {
+      material.map.dispose();
     }
     material.dispose();
   });

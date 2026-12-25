@@ -8,8 +8,10 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
   TorusGeometry,
+  type Texture,
 } from "three";
 import type { BottomStyle, TopStyle } from "../../character/look";
+import { getLibraryTexture } from "../textureLibrary";
 import { createBatikTexture, createPlaidTexture } from "../textures";
 import { BODY_LENGTH, BODY_RADIUS, BODY_Y } from "./proportions";
 
@@ -17,8 +19,9 @@ import { BODY_LENGTH, BODY_RADIUS, BODY_Y } from "./proportions";
 // buildCharacter.ts. Warna datang dari palet (look.ts) dalam bentuk hex.
 //
 // Motif sarung dan batik adalah tekstur abu-abu terang yang dikalikan warna material,
-// jadi satu tekstur melayani semua warna. Setiap karakter membuat teksturnya sendiri
-// supaya ikut dilepas dari memori bersama karakternya (GameView.disposeObjectTree).
+// jadi satu tekstur melayani semua warna. Kalau file dari Google Flow ada, tekstur itu
+// dipakai bersama semua karakter. Kalau belum, setiap karakter membuat tekstur canvas
+// sendiri yang ikut dilepas dari memori bersama karakternya (disposeObjectTree).
 
 /** Menambahkan bawahan: sarung bermotif kotak, celana dua kaki, atau rok berlipit. */
 export function addBottom(model: Group, style: BottomStyle, hex: number): void {
@@ -26,7 +29,7 @@ export function addBottom(model: Group, style: BottomStyle, hex: number): void {
     case "sarung": {
       const sarung = new Mesh(
         new CylinderGeometry(0.22, 0.26, 0.3, 20),
-        new MeshStandardMaterial({ color: hex, map: createPlaidTexture(), roughness: 0.8 }),
+        new MeshStandardMaterial({ color: hex, map: sarungTexture(), roughness: 0.8 }),
       );
       sarung.position.y = 0.15;
       model.add(sarung);
@@ -69,7 +72,7 @@ export function addTop(model: Group, style: TopStyle, hex: number): void {
   const material = new MeshStandardMaterial({
     color: hex,
     roughness: 0.7,
-    map: style === "batik" ? createBatikTexture() : null,
+    map: style === "batik" ? (getLibraryTexture("tex_fabric_batik") ?? createBatikTexture()) : null,
   });
   const body = new Mesh(new CapsuleGeometry(BODY_RADIUS, BODY_LENGTH, 6, 16), material);
   body.position.y = BODY_Y;
@@ -124,11 +127,16 @@ function addShortSleeves(model: Group, material: MeshStandardMaterial): void {
 export function addSashSarung(model: Group, hex: number): void {
   const sash = new Mesh(
     new TorusGeometry(0.25, 0.035, 8, 28),
-    new MeshStandardMaterial({ color: hex, map: createPlaidTexture(), roughness: 0.8 }),
+    new MeshStandardMaterial({ color: hex, map: sarungTexture(), roughness: 0.8 }),
   );
   sash.position.y = BODY_Y + 0.02;
   // TorusGeometry berdiri di bidang XY. Diputar 90 derajat di x supaya rebah melingkari
   // badan, lalu dimiringkan di z supaya melintang dari bahu ke pinggang.
   sash.rotation.set(Math.PI / 2, 0.55, 0);
   model.add(sash);
+}
+
+/** Motif sarung: file dari Google Flow kalau ada, selain itu tekstur canvas. */
+function sarungTexture(): Texture {
+  return getLibraryTexture("tex_fabric_sarung") ?? createPlaidTexture();
 }
