@@ -14,11 +14,19 @@ export {
   BASE_BOMB_CAPACITY,
   BASE_BOMB_RANGE,
   BASE_SPEED_TILES_PER_SECOND,
+  DEFAULT_ROUND_SECONDS,
   createMatch,
   tick,
 } from "./match";
 export type { MatchConfig } from "./match";
 export { CORNER_TOLERANCE_UNITS } from "./movement";
+export {
+  MAX_BOMB_CAPACITY,
+  MAX_BOMB_RANGE,
+  MAX_SPEED_TILES_PER_SECOND,
+  POWER_UP_DROP_CHANCE,
+  POWER_UP_KINDS,
+} from "./powerups";
 export { NO_INPUT } from "./state";
 export type {
   BombState,
@@ -28,6 +36,10 @@ export type {
   GameState,
   PlayerInput,
   PlayerState,
+  PowerUpKind,
+  PowerUpState,
+  RoundPhase,
+  RoundResult,
   TickResult,
 } from "./state";
 export {

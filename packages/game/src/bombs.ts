@@ -91,11 +91,18 @@ function computeBlastArea(map: GameMap, bomb: BombState): BlastArea {
   return { flameTiles, crateTiles };
 }
 
-/** Hasil pembaruan mercon dan api dalam satu tick. */
+/**
+ * Hasil pembaruan mercon dan api dalam satu tick.
+ * - blastTiles: petak yang terkena ledakan di tick ini (bukan api sisa tick sebelumnya).
+ *   Dipakai untuk menghancurkan power-up yang tergeletak.
+ * - destroyedCrates: kardus yang hancur di tick ini. Dipakai untuk memunculkan isinya.
+ */
 export interface BombUpdate {
   map: GameMap;
   bombs: BombState[];
   flames: FlameState[];
+  blastTiles: TilePos[];
+  destroyedCrates: TilePos[];
   events: GameEvent[];
 }
 
@@ -104,7 +111,8 @@ export interface BombUpdate {
  *
  * Dipanggil dari: tick() di match.ts, sekali per tick.
  * Input: peta, mercon, dan api dari state sekarang. Tidak ada yang diubah langsung.
- * Output: peta (kardus yang hancur sudah jadi lantai), mercon yang tersisa, api, dan event.
+ * Output: peta (kardus yang hancur sudah jadi lantai), mercon yang tersisa, api, petak
+ * yang baru terkena ledakan, kardus yang hancur, dan event.
  *
  * Urutan:
  * 1. Kurangi sisa waktu api, buang yang habis.
@@ -146,6 +154,7 @@ export function updateBombs(
   // Langkah 4.
   const explodedIds = new Set<number>();
   const crateIndices = new Set<number>();
+  const blastTiles: TilePos[] = [];
   while (queue.length > 0) {
     const bomb = queue.shift();
     if (bomb === undefined || explodedIds.has(bomb.id)) {
@@ -156,6 +165,7 @@ export function updateBombs(
 
     const blast = computeBlastArea(map, bomb);
     for (const tile of blast.flameTiles) {
+      blastTiles.push(tile);
       const index = tileIndex(map.width, tile.x, tile.y);
       flamesByTile.set(index, { tileX: tile.x, tileY: tile.y, ticksLeft: FLAME_TICKS });
       const hitBomb = bombsByTile.get(index);
@@ -169,33 +179,36 @@ export function updateBombs(
   }
 
   // Langkah 5.
-  const newMap = destroyCrates(map, crateIndices, events);
+  const destroyedCrates = [...crateIndices].map((index) => ({
+    x: index % map.width,
+    y: Math.floor(index / map.width),
+  }));
+  for (const crate of destroyedCrates) {
+    events.push({ type: "crateDestroyed", tileX: crate.x, tileY: crate.y });
+  }
 
   return {
-    map: newMap,
+    map: destroyCrates(map, crateIndices),
     bombs: tickedBombs.filter((bomb) => !explodedIds.has(bomb.id)),
     flames: [...flamesByTile.values()],
+    blastTiles,
+    destroyedCrates,
     events,
   };
 }
 
 /**
- * Mengubah kardus di indeks yang diberikan menjadi lantai dan mencatat event-nya.
+ * Mengubah kardus di indeks yang diberikan menjadi lantai.
  * Kalau tidak ada kardus yang hancur, peta lama dikembalikan apa adanya (tanpa disalin),
  * karena peta adalah objek terbesar di state.
  */
-function destroyCrates(map: GameMap, crateIndices: Set<number>, events: GameEvent[]): GameMap {
+function destroyCrates(map: GameMap, crateIndices: Set<number>): GameMap {
   if (crateIndices.size === 0) {
     return map;
   }
   const tiles = [...map.tiles];
   for (const index of crateIndices) {
     tiles[index] = "floor";
-    events.push({
-      type: "crateDestroyed",
-      tileX: index % map.width,
-      tileY: Math.floor(index / map.width),
-    });
   }
   return { ...map, tiles };
 }

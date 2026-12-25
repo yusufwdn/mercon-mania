@@ -56,10 +56,50 @@ export interface FlameState {
 }
 
 /**
+ * Jenis power-up (docs/design/game-design.md Bagian 5):
+ * - range: Bubuk Mesiu, jangkauan ledakan +1
+ * - bombs: Mercon Renteng, jumlah mercon aktif +1
+ * - speed: Sepatu Lebaran, kecepatan lari +1 petak/detik
+ */
+export type PowerUpKind = "range" | "bombs" | "speed";
+
+/** Satu power-up di satu petak, entah masih tersembunyi di kardus atau sudah tergeletak. */
+export interface PowerUpState {
+  tileX: number;
+  tileY: number;
+  kind: PowerUpKind;
+}
+
+/**
+ * Tahap ronde.
+ * - playing: ronde berjalan normal.
+ * - ended: hasil sudah dikunci. Mercon dan api tetap berjalan supaya arena tidak terlihat
+ *   membeku, tetapi pemain tidak bisa bergerak, menaruh mercon, atau gosong lagi.
+ */
+export type RoundPhase = "playing" | "ended";
+
+/**
+ * Hasil ronde (docs/design/game-design.md Bagian 4.6).
+ * - lastStanding: tinggal satu pemain hidup, dia menang.
+ * - allBurned: semua pemain yang tersisa gosong di tick yang sama, seri.
+ * - timeUp: waktu habis, semua yang masih hidup seri.
+ */
+export type RoundResult =
+  | { reason: "lastStanding"; winnerId: number }
+  | { reason: "allBurned" }
+  | { reason: "timeUp"; survivorIds: number[] };
+
+/**
  * Seluruh state satu ronde.
  * - tick: jumlah tick yang sudah berjalan sejak ronde dimulai (60 per detik).
  * - nextBombId: id untuk mercon berikutnya, supaya setiap mercon punya id unik yang bisa
  *   dipakai tampilan untuk mencocokkan objek 3D-nya.
+ * - powerUps: power-up yang tergeletak dan bisa diambil.
+ * - hiddenPowerUps: isi kardus, diundi sekali di awal ronde. Saat kardus hancur, isinya
+ *   pindah ke powerUps. Tampilan tidak boleh menggambar ini (nanti juga tidak dikirim
+ *   server ke klien), supaya pemain tidak bisa mengintip isi kardus.
+ * - timeLimitTicks: tick saat waktu ronde habis (180 detik = 10800 tick).
+ * - phase, result: tahap ronde dan hasilnya (null selama ronde berjalan).
  */
 export interface GameState {
   tick: number;
@@ -68,6 +108,11 @@ export interface GameState {
   bombs: BombState[];
   flames: FlameState[];
   nextBombId: number;
+  powerUps: PowerUpState[];
+  hiddenPowerUps: PowerUpState[];
+  timeLimitTicks: number;
+  phase: RoundPhase;
+  result: RoundResult | null;
 }
 
 /**
@@ -93,7 +138,11 @@ export type GameEvent =
   | { type: "bombPlaced"; bombId: number; tileX: number; tileY: number }
   | { type: "bombExploded"; bombId: number; tileX: number; tileY: number }
   | { type: "crateDestroyed"; tileX: number; tileY: number }
-  | { type: "playerBurned"; playerId: number };
+  | { type: "playerBurned"; playerId: number }
+  | { type: "powerUpSpawned"; tileX: number; tileY: number; kind: PowerUpKind }
+  | { type: "powerUpCollected"; playerId: number; tileX: number; tileY: number; kind: PowerUpKind }
+  | { type: "powerUpDestroyed"; tileX: number; tileY: number; kind: PowerUpKind }
+  | { type: "roundEnded"; result: RoundResult };
 
 /** Hasil satu tick: state baru dan kejadian yang terjadi selama tick itu. */
 export interface TickResult {

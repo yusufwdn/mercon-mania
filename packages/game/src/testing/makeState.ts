@@ -9,28 +9,47 @@ export interface TestPlayer {
   alive?: boolean;
   bombCapacity?: number;
   bombRange?: number;
+  speed?: number;
 }
 
 /**
  * Helper khusus test: membuat GameState dari peta dan daftar pemain, dengan pemain
  * berdiri tepat di tengah petaknya. Tidak diekspor dari index.ts.
+ * - overrides: bagian state lain yang ingin diisi test (power-up, batas waktu, ...).
+ *
+ * Batas waktu bawaan sengaja panjang (1 jam) supaya test yang tidak membahas waktu tidak
+ * tiba-tiba berakhir karena waktu habis.
  */
 export function makeState(
   map: GameMap,
   players: TestPlayer[],
   bombs: BombState[] = [],
+  overrides: Partial<GameState> = {},
 ): GameState {
   const playerStates: PlayerState[] = players.map((player, index) => ({
     id: index,
     x: tileCenterUnits(player.tileX),
     y: tileCenterUnits(player.tileY),
     facing: "down",
-    speed: 80,
+    speed: player.speed ?? 80,
     alive: player.alive ?? true,
     bombCapacity: player.bombCapacity ?? 1,
     bombRange: player.bombRange ?? 2,
   }));
-  return { tick: 0, map, players: playerStates, bombs, flames: [], nextBombId: 100 };
+  return {
+    tick: 0,
+    map,
+    players: playerStates,
+    bombs,
+    flames: [],
+    nextBombId: 100,
+    powerUps: [],
+    hiddenPowerUps: [],
+    timeLimitTicks: 60 * 60 * 60,
+    phase: "playing",
+    result: null,
+    ...overrides,
+  };
 }
 
 /** Membuat mercon untuk test. */

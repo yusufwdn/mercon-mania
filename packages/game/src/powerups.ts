@@ -1,0 +1,163 @@
+import { getTile, type GameMap, type TilePos } from "./map";
+import type { Rng } from "./rng";
+import type { GameEvent, PlayerState, PowerUpKind, PowerUpState } from "./state";
+import { tilesPerSecondToUnitsPerTick, unitsToTile } from "./units";
+
+/** Peluang sebuah kardus menyimpan power-up (docs/design/game-design.md Bagian 5). */
+export const POWER_UP_DROP_CHANCE = 0.3;
+
+/** Semua jenis power-up v0.1, peluangnya sama besar. */
+export const POWER_UP_KINDS: readonly PowerUpKind[] = ["range", "bombs", "speed"];
+
+/** Batas statistik pemain (docs/design/game-design.md Bagian 4.2). */
+export const MAX_BOMB_RANGE = 7;
+export const MAX_BOMB_CAPACITY = 6;
+export const MAX_SPEED_TILES_PER_SECOND = 7;
+
+/**
+ * Mengundi isi setiap kardus di peta, sekali di awal ronde.
+ *
+ * Dipanggil dari: createMatch() di match.ts.
+ * Input: peta yang baru dibuat dan Rng khusus power-up.
+ * Output: daftar power-up tersembunyi, satu untuk setiap kardus yang kebagian.
+ *
+ * Kardus diperiksa urut baris demi baris, jadi seed yang sama selalu menghasilkan isi
+ * kardus yang sama.
+ */
+export function rollHiddenPowerUps(map: GameMap, rng: Rng): PowerUpState[] {
+  const hidden: PowerUpState[] = [];
+  for (let y = 0; y < map.height; y++) {
+    for (let x = 0; x < map.width; x++) {
+      if (getTile(map, x, y) !== "crate" || !rng.chance(POWER_UP_DROP_CHANCE)) {
+        continue;
+      }
+      const kind = POWER_UP_KINDS[rng.nextInt(POWER_UP_KINDS.length)];
+      if (kind === undefined) {
+        throw new Error("Power-up roll picked an index outside POWER_UP_KINDS");
+      }
+      hidden.push({ tileX: x, tileY: y, kind });
+    }
+  }
+  return hidden;
+}
+
+/** Hasil pembaruan power-up dalam satu tick. */
+export interface PowerUpUpdate {
+  powerUps: PowerUpState[];
+  hiddenPowerUps: PowerUpState[];
+  events: GameEvent[];
+}
+
+/**
+ * Memperbarui power-up setelah ledakan di tick ini.
+ *
+ * Dipanggil dari: tick() di match.ts, tepat setelah updateBombs().
+ * Input: power-up yang tergeletak, yang tersembunyi, petak yang terkena ledakan di tick
+ * ini, dan kardus yang hancur di tick ini.
+ *
+ * Urutan:
+ * 1. Power-up yang tergeletak di petak ledakan hancur.
+ * 2. Isi kardus yang hancur muncul sebagai power-up.
+ *
+ * Urutan ini penting: power-up yang baru muncul tidak boleh langsung hancur oleh ledakan
+ * yang sama. Sebenarnya petak kardus memang tidak pernah masuk blastTiles (lihat
+ * computeBlastArea), tetapi urutan ini membuat aturannya tetap benar kalau suatu saat
+ * ada jenis mercon yang menembus kardus.
+ */
+export function updatePowerUps(
+  powerUps: readonly PowerUpState[],
+  hiddenPowerUps: readonly PowerUpState[],
+  blastTiles: readonly TilePos[],
+  destroyedCrates: readonly TilePos[],
+): PowerUpUpdate {
+  const events: GameEvent[] = [];
+
+  // Langkah 1.
+  const survivors: PowerUpState[] = [];
+  for (const powerUp of powerUps) {
+    if (containsTile(blastTiles, powerUp.tileX, powerUp.tileY)) {
+      events.push({ type: "powerUpDestroyed", ...powerUp });
+    } else {
+      survivors.push(powerUp);
+    }
+  }
+
+  // Langkah 2.
+  const stillHidden: PowerUpState[] = [];
+  for (const powerUp of hiddenPowerUps) {
+    if (containsTile(destroyedCrates, powerUp.tileX, powerUp.tileY)) {
+      survivors.push(powerUp);
+      events.push({ type: "powerUpSpawned", ...powerUp });
+    } else {
+      stillHidden.push(powerUp);
+    }
+  }
+
+  return { powerUps: survivors, hiddenPowerUps: stillHidden, events };
+}
+
+/** Hasil pengambilan power-up dalam satu tick. */
+export interface CollectResult {
+  players: PlayerState[];
+  powerUps: PowerUpState[];
+  events: GameEvent[];
+}
+
+/**
+ * Pemain hidup yang titik tengahnya berada di petak power-up mengambil power-up itu.
+ *
+ * Dipanggil dari: tick() di match.ts, setelah pemain yang kena api ditandai gosong.
+ * Pemain diproses urut id. Kalau dua pemain berada di petak power-up yang sama, pemain
+ * dengan id lebih kecil yang dapat. Jarang terjadi, tetapi aturannya harus pasti supaya
+ * hasil tick selalu sama untuk input yang sama.
+ */
+export function collectPowerUps(
+  players: readonly PlayerState[],
+  powerUps: readonly PowerUpState[],
+): CollectResult {
+  const events: GameEvent[] = [];
+  let remaining = [...powerUps];
+
+  const updatedPlayers = players.map((player) => {
+    if (!player.alive) {
+      return player;
+    }
+    const tileX = unitsToTile(player.x);
+    const tileY = unitsToTile(player.y);
+    const found = remaining.find((powerUp) => powerUp.tileX === tileX && powerUp.tileY === tileY);
+    if (found === undefined) {
+      return player;
+    }
+    remaining = remaining.filter((powerUp) => powerUp !== found);
+    events.push({ type: "powerUpCollected", playerId: player.id, ...found });
+    return applyPowerUp(player, found.kind);
+  });
+
+  return { players: updatedPlayers, powerUps: remaining, events };
+}
+
+/**
+ * Menaikkan satu statistik pemain sesuai jenis power-up, tidak melewati batasnya.
+ * Power-up yang diambil saat statistik sudah mentok tetap habis, hanya tidak berefek.
+ *
+ * Contoh kecepatan: 4 petak/detik = 80 unit/tick, +1 petak/detik = +20 unit/tick,
+ * jadi 80 -> 100 -> 120 -> 140 (batas 7 petak/detik).
+ */
+export function applyPowerUp(player: PlayerState, kind: PowerUpKind): PlayerState {
+  switch (kind) {
+    case "range":
+      return { ...player, bombRange: Math.min(player.bombRange + 1, MAX_BOMB_RANGE) };
+    case "bombs":
+      return { ...player, bombCapacity: Math.min(player.bombCapacity + 1, MAX_BOMB_CAPACITY) };
+    case "speed": {
+      const step = tilesPerSecondToUnitsPerTick(1);
+      const max = tilesPerSecondToUnitsPerTick(MAX_SPEED_TILES_PER_SECOND);
+      return { ...player, speed: Math.min(player.speed + step, max) };
+    }
+  }
+}
+
+/** true kalau daftar petak berisi petak (x, y). */
+function containsTile(tiles: readonly TilePos[], x: number, y: number): boolean {
+  return tiles.some((tile) => tile.x === x && tile.y === y);
+}

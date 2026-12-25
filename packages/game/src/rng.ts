@@ -9,7 +9,7 @@
  * Algoritma: mulberry32. Pendek, cepat, dan cukup acak untuk kebutuhan game (bukan untuk
  * kriptografi). State-nya hanya satu bilangan 32-bit, jadi mudah disimpan dan dipulihkan.
  *
- * Dipakai oleh: generateMap() di map.ts. Nanti juga oleh tick() untuk peluang power-up.
+ * Dipakai oleh: generateMap() di map.ts dan rollHiddenPowerUps() di powerups.ts.
  */
 export class Rng {
   private state: number;
