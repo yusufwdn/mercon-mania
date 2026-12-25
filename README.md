@@ -4,8 +4,8 @@ Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.1 hampir selesai. Arena 3D, gerak, mercon, power-up, akhir ronde, dan bot sudah
-jalan: satu pemain bisa melawan 7 bot. Berikutnya: playtest dan penyetelan.
+Status: v0.1 hampir selesai. Arena 3D, gerak, mercon, power-up, akhir ronde, bot, dan
+suara sudah jalan: satu pemain bisa melawan 7 bot. Berikutnya: playtest dan penyetelan.
 
 ## Menjalankan
 
@@ -14,7 +14,7 @@ Butuh Node 24 dan pnpm (`corepack enable pnpm`).
 ```
 pnpm install
 pnpm dev          # http://localhost:5173
-pnpm test         # unit test logic game
+pnpm test         # unit test logic game dan suara
 pnpm typecheck
 pnpm build
 ```
@@ -26,7 +26,9 @@ Opsi di URL (mode lokal):
 - `?humans=1|2`: jumlah pemain keyboard (bawaan 1), sisanya bot.
 - `?bots=mudah|normal|susah`: tingkat kesulitan bot (bawaan normal).
 
-Kontrol: P1 W A S D + Spasi, P2 panah + Enter, R untuk peta baru.
+Kontrol: P1 W A S D + Spasi, P2 panah + Enter, R untuk peta baru, M untuk mute.
+
+Sound lab (alat dev untuk mendengar dan menyetel suara): http://localhost:5173/sound-lab.html
 
 ## Struktur
 

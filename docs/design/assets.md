@@ -114,13 +114,23 @@ ui_logo.png
 
 ## 9. Audio
 
-Sumber audio ditentukan di v0.2 (pustaka CC0 atau generate). Daftar awal:
+v0.1 memakai suara sintesis dari kode (ADR-0008), belum ada file audio. Sumber file
+(pustaka CC0 atau generator efek suara) ditentukan di v0.2. Sebelum file masuk repo,
+pastikan lisensinya mengizinkan dipakai dan didistribusikan bersama game.
 
-| Suara | Versi |
-|---|---|
-| Taruh mercon, sumbu mendesis, ledakan | v0.1 |
-| Ambil power-up, kardus hancur, gosong | v0.1 |
-| Musik latar ronde, musik menu | v0.2 |
-| Suasana kampung malam, pukulan bedug | v0.2 |
+| Suara | Nama di `SoundBank` | Versi | Sumber sekarang |
+|---|---|---|---|
+| Taruh mercon dan sumbu mendesis | `bombPlaced` | v0.1 | Sintesis |
+| Ledakan | `explosion` | v0.1 | Sintesis |
+| Kardus hancur | `crateBreak` | v0.1 | Sintesis |
+| Gosong | `playerBurned` | v0.1 | Sintesis |
+| Ambil power-up | `powerUpCollected` | v0.1 | Sintesis |
+| Akhir ronde (bedug) | `roundEnded` | v0.1 | Sintesis |
+| Jangkrik, bedug jauh, mercon tetangga | `cricket`, `distantBedug`, `distantFirecrackers` | v0.1 | Sintesis |
+| Musik latar ronde, musik menu | belum ada | v0.2 | belum ada |
+
+Mencoba file pengganti tanpa mengubah kode: buka `sound-lab.html`, bagian "Ganti dengan
+file". Format yang aman di semua browser: mp3 atau ogg, mono, 44,1 kHz, puncak sekitar
+-3 dB, tanpa jeda senyap di awal file.
 
 Tidak memakai rekaman takbir sebagai efek suara.
