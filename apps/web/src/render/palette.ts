@@ -1,20 +1,22 @@
-// Warna placeholder untuk v0.1, sebelum aset dari Google Flow masuk (v0.2).
+// Warna placeholder untuk v0.1, sebelum tekstur dan latar dari Google Flow masuk (v0.2).
 // Disimpan di satu tempat supaya mudah diganti tanpa mencari di banyak file.
+// Format 0xRRGGBB untuk material Three.js, format "#rrggbb" untuk canvas 2D.
 
 export const COLORS = {
   background: 0x1b1220,
-  hud: 0x2a1c30,
+  ground: 0x2b2030,
   floorLight: 0x6b5a46,
-  floorDark: 0x625240,
-  borderWall: 0x3b2f3f,
-  borderWallTop: 0x544458,
-  pillar: 0x8a8590,
-  pillarTop: 0xb3aeb8,
-  crate: 0xc89a5a,
-  crateEdge: 0x8f6a35,
+  floorDark: 0x5e4f3d,
+  borderBrick: "#5b4a5f",
+  borderBrickLine: "#3b2f3f",
+  pillarBrick: "#a7a2ad",
+  pillarBrickLine: "#7d7884",
+  crate: "#c89a5a",
+  crateEdge: "#8f6a35",
+  crateTape: "#e2c48a",
 } as const;
 
-/** Warna 8 pemain, urutannya sama dengan urutan titik muncul. */
+/** Warna baju 8 pemain, urutannya sama dengan urutan titik muncul. */
 export const PLAYER_COLORS: readonly number[] = [
   0xe74c3c, // merah
   0x3498db, // biru
