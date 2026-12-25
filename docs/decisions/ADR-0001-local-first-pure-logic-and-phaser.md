@@ -1,6 +1,6 @@
 # ADR-0001: Local first, pure game logic, and Phaser for rendering
 
-Status: Accepted (2026-12-25)
+Status: Accepted (2026-12-25), keputusan 3 digantikan oleh ADR-0006
 
 ## Context
 

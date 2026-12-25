@@ -1,6 +1,6 @@
 # ADR-0003: pnpm monorepo and tooling
 
-Status: Accepted (2026-12-25)
+Status: Accepted (2026-12-25), keputusan 5 digantikan oleh ADR-0006
 
 ## Context
 

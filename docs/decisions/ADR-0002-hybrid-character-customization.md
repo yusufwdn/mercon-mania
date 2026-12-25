@@ -1,6 +1,6 @@
 # ADR-0002: Hybrid character customization
 
-Status: Accepted (2026-12-25)
+Status: Superseded by ADR-0006 (2026-12-25)
 
 ## Context
 
