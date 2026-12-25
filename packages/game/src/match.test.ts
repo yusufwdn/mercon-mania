@@ -36,13 +36,13 @@ describe("createMatch", () => {
 describe("tick", () => {
   it("advances the tick counter by one", () => {
     const state = createMatch(CONFIG, 1);
-    expect(tick(state, []).tick).toBe(1);
+    expect(tick(state, []).state.tick).toBe(1);
   });
 
   it("moves only players that have input", () => {
     const state = createMatch(CONFIG, 1);
     // Pemain 0 di pojok kiri atas (1, 1); kanannya dijamin kosong (area aman).
-    const next = tick(state, [{ move: "right" }, NO_INPUT]);
+    const next = tick(state, [{ move: "right", placeBomb: false }, NO_INPUT]).state;
     expect(next.players[0]?.x).toBe(tileCenterUnits(1) + 80);
     expect(next.players[1]).toEqual(state.players[1]);
   });
@@ -50,7 +50,10 @@ describe("tick", () => {
   it("does not mutate the previous state", () => {
     const state = createMatch(CONFIG, 1);
     const snapshot = JSON.parse(JSON.stringify(state)) as typeof state;
-    tick(state, [{ move: "right" }, { move: "left" }]);
+    tick(state, [
+      { move: "right", placeBomb: true },
+      { move: "left", placeBomb: false },
+    ]);
     expect(state).toEqual(snapshot);
   });
 
@@ -58,7 +61,10 @@ describe("tick", () => {
     const run = () => {
       let state = createMatch(CONFIG, 42);
       for (let i = 0; i < 300; i++) {
-        state = tick(state, [{ move: i % 120 < 60 ? "right" : "down" }, { move: "left" }]);
+        state = tick(state, [
+          { move: i % 120 < 60 ? "right" : "down", placeBomb: i % 50 === 0 },
+          { move: "left", placeBomb: i % 70 === 0 },
+        ]).state;
       }
       return state;
     };

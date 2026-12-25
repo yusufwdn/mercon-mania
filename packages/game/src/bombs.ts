@@ -1,0 +1,211 @@
+import { getTile, tileIndex, type GameMap, type TileKind, type TilePos } from "./map";
+import type { BombState, FlameState, GameEvent, PlayerState } from "./state";
+import { TICKS_PER_SECOND, unitsToTile } from "./units";
+
+/** Sumbu mercon: 2,5 detik (docs/design/game-design.md Bagian 4.3). */
+export const FUSE_TICKS = 2.5 * TICKS_PER_SECOND;
+
+/** Lama api menyala: 0,5 detik. */
+export const FLAME_TICKS = 0.5 * TICKS_PER_SECOND;
+
+/** Empat arah penjalaran ledakan. */
+const BLAST_DIRECTIONS: readonly TilePos[] = [
+  { x: 1, y: 0 },
+  { x: -1, y: 0 },
+  { x: 0, y: 1 },
+  { x: 0, y: -1 },
+];
+
+/**
+ * Mencoba menaruh mercon untuk satu pemain di petak tempat titik tengahnya berada.
+ *
+ * Dipanggil dari: tick() di match.ts, untuk setiap pemain yang menekan tombol mercon.
+ * Output: mercon baru, atau null kalau tidak boleh (pemain gosong, jatah mercon habis,
+ * atau petak itu sudah berisi mercon).
+ */
+export function tryPlaceBomb(
+  player: PlayerState,
+  bombs: readonly BombState[],
+  bombId: number,
+): BombState | null {
+  if (!player.alive) {
+    return null;
+  }
+  const activeBombs = bombs.filter((bomb) => bomb.ownerId === player.id).length;
+  if (activeBombs >= player.bombCapacity) {
+    return null;
+  }
+  const tileX = unitsToTile(player.x);
+  const tileY = unitsToTile(player.y);
+  const occupied = bombs.some((bomb) => bomb.tileX === tileX && bomb.tileY === tileY);
+  if (occupied) {
+    return null;
+  }
+  return { id: bombId, ownerId: player.id, tileX, tileY, fuseTicks: FUSE_TICKS, range: player.bombRange };
+}
+
+/**
+ * Petak-petak yang terkena satu ledakan, dihitung dari petak mercon ke empat arah.
+ * - flameTiles: petak yang menjadi api (termasuk petak mercon itu sendiri).
+ * - crateTiles: kardus yang terkena. Kardus menghentikan api dan tidak ikut menjadi api,
+ *   supaya power-up yang muncul dari kardus tidak langsung terbakar api yang sama.
+ */
+interface BlastArea {
+  flameTiles: TilePos[];
+  crateTiles: TilePos[];
+}
+
+/**
+ * Menghitung area satu ledakan berbentuk plus.
+ *
+ * Untuk setiap arah, petak diperiksa dari yang terdekat sampai sejauh `range`:
+ * 1. dinding keras -> berhenti, petak itu tidak kena
+ * 2. kardus        -> kardus kena, berhenti
+ * 3. lainnya       -> jadi api, lanjut (mercon dan pemain tidak menghentikan api)
+ *
+ * Contoh jangkauan 2 di tempat terbuka: 1 + 4 x 2 = 9 petak api.
+ *
+ * Peta yang dipakai adalah peta di awal tick. Kardus yang hancur oleh ledakan lain di tick
+ * yang sama tetap menghalangi, jadi dua mercon yang meledak bersamaan tidak bisa
+ * "menembus" kardus yang sama.
+ */
+function computeBlastArea(map: GameMap, bomb: BombState): BlastArea {
+  const flameTiles: TilePos[] = [{ x: bomb.tileX, y: bomb.tileY }];
+  const crateTiles: TilePos[] = [];
+
+  for (const direction of BLAST_DIRECTIONS) {
+    for (let step = 1; step <= bomb.range; step++) {
+      const x = bomb.tileX + direction.x * step;
+      const y = bomb.tileY + direction.y * step;
+      const tile: TileKind = getTile(map, x, y);
+      if (tile === "wall") {
+        break;
+      }
+      if (tile === "crate") {
+        crateTiles.push({ x, y });
+        break;
+      }
+      flameTiles.push({ x, y });
+    }
+  }
+  return { flameTiles, crateTiles };
+}
+
+/** Hasil pembaruan mercon dan api dalam satu tick. */
+export interface BombUpdate {
+  map: GameMap;
+  bombs: BombState[];
+  flames: FlameState[];
+  events: GameEvent[];
+}
+
+/**
+ * Memajukan semua mercon dan api satu tick, termasuk ledakan berantai.
+ *
+ * Dipanggil dari: tick() di match.ts, sekali per tick.
+ * Input: peta, mercon, dan api dari state sekarang. Tidak ada yang diubah langsung.
+ * Output: peta (kardus yang hancur sudah jadi lantai), mercon yang tersisa, api, dan event.
+ *
+ * Urutan:
+ * 1. Kurangi sisa waktu api, buang yang habis.
+ * 2. Kurangi sumbu semua mercon.
+ * 3. Antrekan mercon yang sumbunya habis atau berada di petak yang masih berapi.
+ * 4. Ledakkan antrean satu per satu. Kalau api sebuah ledakan mengenai mercon lain, mercon
+ *    itu ikut masuk antrean (berantai) dan meledak di tick yang sama.
+ * 5. Ubah kardus yang terkena menjadi lantai.
+ */
+export function updateBombs(
+  map: GameMap,
+  bombs: readonly BombState[],
+  flames: readonly FlameState[],
+): BombUpdate {
+  const events: GameEvent[] = [];
+
+  // Langkah 1. Api disimpan per indeks petak supaya api yang bertumpuk tidak dobel.
+  const flamesByTile = new Map<number, FlameState>();
+  for (const flame of flames) {
+    if (flame.ticksLeft > 1) {
+      const index = tileIndex(map.width, flame.tileX, flame.tileY);
+      flamesByTile.set(index, { ...flame, ticksLeft: flame.ticksLeft - 1 });
+    }
+  }
+
+  // Langkah 2.
+  const tickedBombs = bombs.map((bomb) => ({ ...bomb, fuseTicks: bomb.fuseTicks - 1 }));
+  const bombsByTile = new Map<number, BombState>();
+  for (const bomb of tickedBombs) {
+    bombsByTile.set(tileIndex(map.width, bomb.tileX, bomb.tileY), bomb);
+  }
+
+  // Langkah 3.
+  const queue = tickedBombs.filter(
+    (bomb) =>
+      bomb.fuseTicks <= 0 || flamesByTile.has(tileIndex(map.width, bomb.tileX, bomb.tileY)),
+  );
+
+  // Langkah 4.
+  const explodedIds = new Set<number>();
+  const crateIndices = new Set<number>();
+  while (queue.length > 0) {
+    const bomb = queue.shift();
+    if (bomb === undefined || explodedIds.has(bomb.id)) {
+      continue;
+    }
+    explodedIds.add(bomb.id);
+    events.push({ type: "bombExploded", bombId: bomb.id, tileX: bomb.tileX, tileY: bomb.tileY });
+
+    const blast = computeBlastArea(map, bomb);
+    for (const tile of blast.flameTiles) {
+      const index = tileIndex(map.width, tile.x, tile.y);
+      flamesByTile.set(index, { tileX: tile.x, tileY: tile.y, ticksLeft: FLAME_TICKS });
+      const hitBomb = bombsByTile.get(index);
+      if (hitBomb !== undefined && !explodedIds.has(hitBomb.id)) {
+        queue.push(hitBomb);
+      }
+    }
+    for (const tile of blast.crateTiles) {
+      crateIndices.add(tileIndex(map.width, tile.x, tile.y));
+    }
+  }
+
+  // Langkah 5.
+  const newMap = destroyCrates(map, crateIndices, events);
+
+  return {
+    map: newMap,
+    bombs: tickedBombs.filter((bomb) => !explodedIds.has(bomb.id)),
+    flames: [...flamesByTile.values()],
+    events,
+  };
+}
+
+/**
+ * Mengubah kardus di indeks yang diberikan menjadi lantai dan mencatat event-nya.
+ * Kalau tidak ada kardus yang hancur, peta lama dikembalikan apa adanya (tanpa disalin),
+ * karena peta adalah objek terbesar di state.
+ */
+function destroyCrates(map: GameMap, crateIndices: Set<number>, events: GameEvent[]): GameMap {
+  if (crateIndices.size === 0) {
+    return map;
+  }
+  const tiles = [...map.tiles];
+  for (const index of crateIndices) {
+    tiles[index] = "floor";
+    events.push({
+      type: "crateDestroyed",
+      tileX: index % map.width,
+      tileY: Math.floor(index / map.width),
+    });
+  }
+  return { ...map, tiles };
+}
+
+/**
+ * true kalau titik tengah pemain berada di petak yang sedang berapi.
+ * Dipanggil dari tick() untuk menentukan siapa yang gosong.
+ */
+export function isInFlames(player: PlayerState, flames: readonly FlameState[]): boolean {
+  const tileX = unitsToTile(player.x);
+  const tileY = unitsToTile(player.y);
+  return flames.some((flame) => flame.tileX === tileX && flame.tileY === tileY);
+}

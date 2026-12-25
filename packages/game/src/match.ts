@@ -1,10 +1,21 @@
-import { generateMap, type MapConfig } from "./map";
+import { isInFlames, tryPlaceBomb, updateBombs } from "./bombs";
+import { generateMap, tileIndex, type MapConfig } from "./map";
 import { movePlayer } from "./movement";
-import { NO_INPUT, type GameState, type PlayerInput, type PlayerState } from "./state";
+import {
+  NO_INPUT,
+  type BombState,
+  type GameEvent,
+  type GameState,
+  type PlayerInput,
+  type PlayerState,
+  type TickResult,
+} from "./state";
 import { HALF_TILE_UNITS, tileCenterUnits, tilesPerSecondToUnitsPerTick } from "./units";
 
-/** Kecepatan awal pemain (docs/design/game-design.md Bagian 4.2). */
+/** Statistik awal pemain (docs/design/game-design.md Bagian 4.2). */
 export const BASE_SPEED_TILES_PER_SECOND = 4;
+export const BASE_BOMB_CAPACITY = 1;
+export const BASE_BOMB_RANGE = 2;
 
 /**
  * Pengaturan satu ronde.
@@ -18,7 +29,7 @@ export interface MatchConfig {
 
 /**
  * Membuat state awal ronde: peta dari seed, lalu pemain di titik muncul masing-masing,
- * tepat di tengah petak, menghadap ke bawah.
+ * tepat di tengah petak, menghadap ke bawah, dengan statistik awal.
  *
  * Dipanggil dari: tampilan web saat ronde dimulai.
  * Melempar Error kalau jumlah pemain tidak valid.
@@ -42,9 +53,12 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     y: tileCenterUnits(spawn.y),
     facing: "down",
     speed,
+    alive: true,
+    bombCapacity: BASE_BOMB_CAPACITY,
+    bombRange: BASE_BOMB_RANGE,
   }));
 
-  return { tick: 0, map, players };
+  return { tick: 0, map, players, bombs: [], flames: [], nextBombId: 1 };
 }
 
 /**
@@ -53,15 +67,69 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
  * Dipanggil dari: game loop di tampilan web (nanti juga dari server), 60 kali per detik.
  * Input: state sekarang dan input setiap pemain. inputs[i] untuk players[i]; pemain
  * tanpa input dianggap diam.
- * Output: state baru. State lama tidak diubah, jadi tampilan bisa menyimpan keduanya
- * untuk interpolasi, dan test bisa membandingkan sebelum dan sesudah.
+ * Output: state baru dan event yang terjadi. State lama tidak diubah, jadi tampilan bisa
+ * menyimpan keduanya untuk interpolasi, dan test bisa membandingkan sebelum dan sesudah.
  *
- * Langkah 4 dan seterusnya menambahkan mercon, ledakan, dan power-up di sini.
+ * Urutan dalam satu tick:
+ * 1. Pemain yang masih hidup bergerak (mercon menghalangi).
+ * 2. Mercon dan api dimajukan: sumbu berkurang, ledakan (termasuk berantai), kardus hancur.
+ * 3. Mercon baru ditaruh. Sesudah langkah 2, supaya mercon baru memakai sumbu penuh.
+ * 4. Pemain yang berdiri di petak berapi jadi gosong.
+ *
+ * Langkah 5 menambahkan power-up dan akhir ronde di sini.
  */
-export function tick(state: GameState, inputs: readonly PlayerInput[]): GameState {
-  const players = state.players.map((player, index) => {
-    const input = inputs[index] ?? NO_INPUT;
-    return movePlayer(player, input.move, state.map);
+export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResult {
+  const events: GameEvent[] = [];
+  const inputFor = (index: number): PlayerInput => inputs[index] ?? NO_INPUT;
+
+  // Langkah 1.
+  const bombTiles = bombTileIndices(state.map.width, state.bombs);
+  const movedPlayers = state.players.map((player, index) =>
+    player.alive ? movePlayer(player, inputFor(index).move, state.map, bombTiles) : player,
+  );
+
+  // Langkah 2.
+  const bombUpdate = updateBombs(state.map, state.bombs, state.flames);
+  events.push(...bombUpdate.events);
+
+  // Langkah 3.
+  const bombs = [...bombUpdate.bombs];
+  let nextBombId = state.nextBombId;
+  movedPlayers.forEach((player, index) => {
+    if (!inputFor(index).placeBomb) {
+      return;
+    }
+    const bomb = tryPlaceBomb(player, bombs, nextBombId);
+    if (bomb !== null) {
+      bombs.push(bomb);
+      nextBombId++;
+      events.push({ type: "bombPlaced", bombId: bomb.id, tileX: bomb.tileX, tileY: bomb.tileY });
+    }
   });
-  return { ...state, tick: state.tick + 1, players };
+
+  // Langkah 4.
+  const players = movedPlayers.map((player) => {
+    if (player.alive && isInFlames(player, bombUpdate.flames)) {
+      events.push({ type: "playerBurned", playerId: player.id });
+      return { ...player, alive: false };
+    }
+    return player;
+  });
+
+  return {
+    state: {
+      tick: state.tick + 1,
+      map: bombUpdate.map,
+      players,
+      bombs,
+      flames: bombUpdate.flames,
+      nextBombId,
+    },
+    events,
+  };
+}
+
+/** Himpunan indeks petak yang berisi mercon, untuk pengecekan halangan saat bergerak. */
+function bombTileIndices(mapWidth: number, bombs: readonly BombState[]): Set<number> {
+  return new Set(bombs.map((bomb) => tileIndex(mapWidth, bomb.tileX, bomb.tileY)));
 }

@@ -1,4 +1,4 @@
-import { getTile, type GameMap } from "./map";
+import { getTile, tileIndex, type GameMap } from "./map";
 import type { Direction, PlayerState } from "./state";
 import { tileCenterUnits, unitsToTile } from "./units";
 
@@ -8,12 +8,20 @@ import { tileCenterUnits, unitsToTile } from "./units";
  */
 export const CORNER_TOLERANCE_UNITS = 480;
 
+/** Himpunan kosong, default untuk pemanggil yang tidak punya mercon (misalnya test gerak). */
+const NO_BOMBS: ReadonlySet<number> = new Set();
+
 /**
  * Menggerakkan satu pemain selama satu tick, mengikuti aturan gerak berbasis lajur.
  *
  * Dipanggil dari: tick() di match.ts, sekali per pemain per tick.
- * Input: pemain, arah yang ditekan (null = diam), dan peta.
+ * Input: pemain, arah yang ditekan (null = diam), peta, dan indeks petak yang berisi
+ * mercon (lihat bombTileIndices di match.ts).
  * Output: salinan pemain dengan posisi dan arah hadap baru. Pemain asli tidak diubah.
+ *
+ * Hanya petak berikutnya yang diperiksa, tidak pernah petak tempat pemain berdiri. Karena
+ * itu pemain yang baru menaruh mercon di bawah kakinya tetap bisa berjalan keluar, tetapi
+ * tidak bisa masuk kembali.
  *
  * Supaya logic yang sama berlaku untuk keempat arah, posisi diubah ke dua koordinat:
  * - along: koordinat di sumbu gerak (x untuk kiri/kanan, y untuk atas/bawah)
@@ -33,6 +41,7 @@ export function movePlayer(
   player: PlayerState,
   direction: Direction | null,
   map: GameMap,
+  bombTiles: ReadonlySet<number> = NO_BOMBS,
 ): PlayerState {
   if (direction === null) {
     return player;
@@ -46,7 +55,9 @@ export function movePlayer(
 
   /** Cek petak berdasarkan koordinat along/across, diubah kembali ke (x, y) peta. */
   const isOpen = (alongTile: number, acrossTile: number): boolean =>
-    isHorizontal ? isWalkable(map, alongTile, acrossTile) : isWalkable(map, acrossTile, alongTile);
+    isHorizontal
+      ? isWalkable(map, bombTiles, alongTile, acrossTile)
+      : isWalkable(map, bombTiles, acrossTile, alongTile);
 
   const acrossTile = unitsToTile(across);
   const offset = across - tileCenterUnits(acrossTile);
@@ -98,10 +109,7 @@ function moveAlongLane(along: number, sign: number, budget: number, nextOpen: bo
   return Math.max(target, Math.min(center, along));
 }
 
-/**
- * true kalau petak bisa diinjak. Untuk sekarang hanya lantai. Mulai langkah 4, mercon
- * juga akan menghalangi.
- */
-function isWalkable(map: GameMap, x: number, y: number): boolean {
-  return getTile(map, x, y) === "floor";
+/** true kalau petak adalah lantai dan tidak berisi mercon. */
+function isWalkable(map: GameMap, bombTiles: ReadonlySet<number>, x: number, y: number): boolean {
+  return getTile(map, x, y) === "floor" && !bombTiles.has(tileIndex(map.width, x, y));
 }
