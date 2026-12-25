@@ -1,6 +1,6 @@
 # Mercon Mania: Game Design Document
 
-Status: Draft v1 (2026-12-25)
+Status: Draft v2 (2026-12-25), tampilan 3D
 
 Dokumen ini adalah sumber kebenaran untuk aturan dan konten game. Keputusan teknis
 (stack, arsitektur) dicatat terpisah di `docs/decisions/`. Daftar aset yang harus
@@ -8,7 +8,7 @@ diproduksi ada di `docs/design/assets.md`.
 
 ## 1. Ringkasan
 
-Mercon Mania adalah game arena maze 2D untuk 2 sampai 8 pemain, berjalan di browser.
+Mercon Mania adalah game arena maze 3D untuk 2 sampai 8 pemain, berjalan di browser.
 Pemain adalah bocah kampung di malam takbiran yang saling menjebak dengan mercon di
 gang, lapangan, dan pinggir kali. Kena ledakan berarti gosong (gaya kartun), lalu
 pemain tersisa terakhir menang.
@@ -51,9 +51,12 @@ mercon, tanpa tombol tambahan.
 ### 4.1 Peta dan petak
 
 - Peta berbentuk grid petak. Ukuran acuan untuk 8 pemain: 21 x 15 petak.
-- Seluruh peta selalu terlihat di layar (kamera tetap, tidak mengikuti pemain).
-- Ukuran tampil acuan: 48 px per petak -> 1008 x 720 px, muat di layar 1280 x 720.
-  Canvas di-scale menyesuaikan ukuran jendela.
+- Seluruh peta selalu terlihat di layar. Kamera perspektif tetap (tidak mengikuti
+  pemain), menghadap dari sisi selatan dengan sudut 65 derajat dari bidang datar.
+  Jarak kamera menyesuaikan ukuran jendela supaya peta selalu muat.
+- Di dunia 3D, 1 petak = 1 unit. Tinggi acuan: tembok pinggir 0,8, tiang 0,6, kardus
+  0,6, karakter sekitar 1,3. Blok sengaja lebih rendah dari karakter supaya pemain di
+  balik blok tetap terlihat.
 
 Jenis petak:
 
@@ -166,8 +169,9 @@ mengambilnya dengan berjalan di atasnya.
 
 ## 6. Karakter dan kustomisasi
 
-Karakter adalah bocah kampung bergaya chibi kartun, dilihat dari atas agak miring
-(3/4). Kustomisasi murni kosmetik dan tidak memengaruhi statistik.
+Karakter adalah bocah kampung 3D bergaya pion: badan, kepala, dan pakaian dibangun dari
+bentuk dasar (silinder, kapsul, bola), dengan mata sederhana. Kustomisasi murni
+kosmetik dan tidak memengaruhi statistik.
 
 Slot kustomisasi (daftar item awal, bisa bertambah):
 
@@ -183,12 +187,12 @@ Slot kustomisasi (daftar item awal, bisa bertambah):
 Aturan kombinasi: penutup kepala yang menutup kepala penuh (kerudung) menyembunyikan
 rambut.
 
-Cara teknis membangun kustomisasi (badan per warna kulit, aksesoris kepala menempel di
-titik kepala, pakaian diwarnai di dalam game, animasi chibi membal) dicatat di
-`docs/decisions/ADR-0002-hybrid-character-customization.md`.
+Cara teknisnya (warna material diganti, penutup kepala dan aksesoris ditempel di titik
+kepala, motif sarung dan batik sebagai tekstur, animasi membal dibuat kode) dicatat di
+`docs/decisions/ADR-0006-three-js-3d-rendering.md`.
 
-Versi v0.1 memakai karakter placeholder (bentuk sederhana yang digambar kode, beda
-warna per pemain). Kustomisasi masuk v0.2.
+Versi v0.1 memakai 8 tampilan contoh yang tetap, baju berwarna sesuai warna pemain.
+Layar kustomisasi masuk v0.2.
 
 ## 7. Twist
 
@@ -241,9 +245,11 @@ online menjadi pengaturan lobby room.
 
 ## 11. Visual dan audio
 
-- Gaya: kartun/ilustrasi, top-down 3/4, warna hangat malam hari dengan lampu hias.
-- Aset digenerate dengan Google Flow lalu dirapikan. Detail spesifikasi dan daftar
-  lengkap ada di `docs/design/assets.md`.
+- Gaya: 3D kartun dari bentuk dasar, cahaya hangat malam hari dengan lampu hias,
+  bayangan lembut.
+- Google Flow dipakai untuk gambar: tekstur permukaan (lantai, tembok, kardus), latar
+  lukisan kampung di sekeliling arena, partikel (api, asap, percikan), ikon power-up,
+  dan UI. Detail spesifikasi dan daftar lengkap ada di `docs/design/assets.md`.
 - Audio: bedug, suara mercon, suasana kampung malam, musik latar ceria. Tidak memakai
   rekaman takbir sebagai efek suara.
 
@@ -251,8 +257,8 @@ online menjadi pengaturan lobby room.
 
 | Versi | Isi |
 |---|---|
-| v0.1 | Peta Gang Kampung, mode Bertahan Hidup, 3 power-up, bot, 1-2 pemain lokal, karakter placeholder |
-| v0.2 | Kustomisasi karakter (hybrid) dan aset dari Google Flow |
+| v0.1 | Peta Gang Kampung, mode Bertahan Hidup, 3 power-up, bot, 1-2 pemain lokal, tekstur dan karakter contoh |
+| v0.2 | Layar kustomisasi karakter, tekstur dan latar dari Google Flow |
 | v0.3 | Pocong, Sandal Jepit, Barisan Bedug, layar pengaturan ronde |
 | v0.4 | Peta Lapangan dan Pinggir Kali, bahaya arena ketiga peta, mode THR |
 | v0.5 | Online: room, kode join, sampai 8 pemain |
@@ -266,6 +272,7 @@ Diputuskan saat fase yang bersangkutan dimulai.
 |---|---|
 | Angka toleransi corner sliding yang paling enak dirasakan (acuan awal 0,4 petak) | v0.1, saat playtest gerak |
 | Perilaku bot: seberapa pintar, apakah ada tingkat kesulitan | v0.1 |
-| Teknik pewarnaan pakaian: layer terpisah + tint, atau palette swap | v0.2, setelah uji coba aset Flow |
+| Perlu siluet untuk pemain yang tertutup blok, atau sudut kamera dan tinggi blok sudah cukup | v0.1, saat playtest gerak |
+| Bentuk rambut dari bentuk dasar (cepak, keriting, dan lain-lain) yang tetap terbaca dari jauh | v0.2 |
 | Sistem skor antar ronde dan layar hasil | v0.3 |
 | Backend online dan teknik sinkronisasi (prediksi, interpolasi) | v0.5 |
