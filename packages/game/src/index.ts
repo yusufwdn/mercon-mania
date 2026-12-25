@@ -9,3 +9,16 @@ export {
   tileIndex,
 } from "./map";
 export type { GameMap, MapConfig, TileKind, TilePos } from "./map";
+export { BASE_SPEED_TILES_PER_SECOND, createMatch, tick } from "./match";
+export type { MatchConfig } from "./match";
+export { CORNER_TOLERANCE_UNITS } from "./movement";
+export { NO_INPUT } from "./state";
+export type { Direction, GameState, PlayerInput, PlayerState } from "./state";
+export {
+  HALF_TILE_UNITS,
+  TICKS_PER_SECOND,
+  TILE_UNITS,
+  tileCenterUnits,
+  tilesPerSecondToUnitsPerTick,
+  unitsToTile,
+} from "./units";
