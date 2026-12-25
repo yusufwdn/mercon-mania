@@ -158,6 +158,8 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
 
 - Pemain atau tim terakhir yang masih hidup menang.
 - Semua pemain tersisa gosong bersamaan -> seri.
+- Begitu hasil ditentukan, hasil itu dikunci. Mercon dan api tetap berjalan sampai
+  layar hasil muncul, tetapi pemain tidak bisa bergerak, menaruh mercon, atau gosong.
 - Waktu habis:
   - v0.1 sampai v0.2: semua pemain yang masih hidup dinyatakan seri.
   - v0.3 dan seterusnya: di menit terakhir arena menyempit (Barisan Bedug), sehingga
@@ -167,6 +169,12 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
 
 Saat kardus hancur, ada peluang (acuan awal 30%) power-up muncul di petak itu. Pemain
 mengambilnya dengan berjalan di atasnya.
+
+- Isi setiap kardus diundi sekali di awal ronde dari seed ronde, bukan saat kardus
+  hancur. Hasilnya tidak bergantung pada urutan kardus dihancurkan.
+- Ketiga jenis v0.1 punya peluang sama.
+- Power-up diambil saat titik tengah pemain masuk ke petaknya. Kalau statistiknya sudah
+  mentok, power-up tetap habis tanpa efek.
 
 | Power-up | Efek | Versi |
 |---|---|---|

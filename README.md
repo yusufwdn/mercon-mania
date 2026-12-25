@@ -4,8 +4,8 @@ Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.1 dalam pengerjaan. Generator peta, arena 3D, gerak pemain, mercon, dan ledakan
-sudah jalan. Power-up, akhir ronde, dan bot menyusul.
+Status: v0.1 dalam pengerjaan. Generator peta, arena 3D, gerak pemain, mercon, ledakan,
+power-up, dan akhir ronde sudah jalan. Bot menyusul.
 
 ## Menjalankan
 
@@ -18,6 +18,9 @@ pnpm test         # unit test logic game
 pnpm typecheck
 pnpm build
 ```
+
+Opsi di URL: `?seed=123` untuk membuka peta yang sama, `?players=1..8` untuk jumlah pemain
+(bawaan 2). Kontrol: P1 W A S D + Spasi, P2 panah + Enter, R untuk peta baru.
 
 ## Struktur
 
