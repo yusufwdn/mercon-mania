@@ -1,4 +1,10 @@
-import { TICKS_PER_SECOND, tick, type GameState, type PlayerInput } from "@mercon-mania/game";
+import {
+  TICKS_PER_SECOND,
+  tick,
+  type GameEvent,
+  type GameState,
+  type PlayerInput,
+} from "@mercon-mania/game";
 
 /** Lama satu tick dalam milidetik: 1000 / 60 = 16,67 ms. */
 const TICK_MS = 1000 / TICKS_PER_SECOND;
@@ -31,6 +37,8 @@ export class MatchRunner {
   private currentState: GameState;
   private accumulatorMs = 0;
   private lastFrameMs: number | null = null;
+  /** Event dari semua tick sejak drainEvents() terakhir. */
+  private pendingEvents: GameEvent[] = [];
 
   constructor(initialState: GameState) {
     this.previousState = initialState;
@@ -62,13 +70,28 @@ export class MatchRunner {
     this.previousState = state;
     this.currentState = state;
     this.accumulatorMs = 0;
+    this.pendingEvents = [];
   }
 
   /**
-   * Dipanggil setiap frame dengan waktu frame (dari requestAnimationFrame) dan input
-   * saat ini. Menjalankan tick sebanyak yang dibutuhkan untuk mengejar waktu nyata.
+   * Mengambil dan mengosongkan event yang terkumpul. Dipanggil tampilan sekali per frame,
+   * jadi event dari beberapa tick dalam satu frame tetap sampai semua.
    */
-  advance(frameTimeMs: number, inputs: readonly PlayerInput[]): void {
+  drainEvents(): GameEvent[] {
+    const events = this.pendingEvents;
+    this.pendingEvents = [];
+    return events;
+  }
+
+  /**
+   * Dipanggil setiap frame dengan waktu frame (dari requestAnimationFrame). Menjalankan
+   * tick sebanyak yang dibutuhkan untuk mengejar waktu nyata.
+   *
+   * readInputs dipanggil tepat sebelum setiap tick, bukan sekali per frame. Dengan begitu
+   * tekanan tombol mercon dipakai tepat satu tick: tidak hilang di frame tanpa tick, dan
+   * tidak terulang di frame yang menjalankan dua tick.
+   */
+  advance(frameTimeMs: number, readInputs: () => readonly PlayerInput[]): void {
     if (this.lastFrameMs === null) {
       this.lastFrameMs = frameTimeMs;
       return;
@@ -79,7 +102,9 @@ export class MatchRunner {
 
     while (this.accumulatorMs >= TICK_MS) {
       this.previousState = this.currentState;
-      this.currentState = tick(this.currentState, inputs);
+      const result = tick(this.currentState, readInputs());
+      this.currentState = result.state;
+      this.pendingEvents.push(...result.events);
       this.accumulatorMs -= TICK_MS;
     }
   }

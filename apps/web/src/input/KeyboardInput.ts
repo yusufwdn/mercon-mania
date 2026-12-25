@@ -9,26 +9,40 @@ interface KeyBindings {
   down: string;
   left: string;
   right: string;
+  bomb: string;
 }
 
-/** Pemain 1: WASD, pemain 2: panah (docs/design/game-design.md Bagian 3). */
+/**
+ * Pemain 1: WASD + Spasi, pemain 2: panah + Enter
+ * (docs/design/game-design.md Bagian 3).
+ */
 const PLAYER_BINDINGS: readonly KeyBindings[] = [
-  { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD" },
-  { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight" },
+  { up: "KeyW", down: "KeyS", left: "KeyA", right: "KeyD", bomb: "Space" },
+  { up: "ArrowUp", down: "ArrowDown", left: "ArrowLeft", right: "ArrowRight", bomb: "Enter" },
 ];
+
+/** Hasil pencarian tombol: milik pemain mana dan untuk aksi apa. */
+type KeyAction =
+  | { playerIndex: number; kind: "move"; direction: Direction }
+  | { playerIndex: number; kind: "bomb" };
 
 /**
  * Membaca keyboard dan mengubahnya menjadi PlayerInput untuk pemain lokal.
  *
- * Dibuat sekali dari main.ts. Setiap frame, game loop memanggil getInputs().
+ * Dibuat sekali dari main.ts. Game loop memanggil getInputs() tepat sebelum setiap tick.
  *
- * Aturan saat beberapa arah ditekan bersamaan: arah yang terakhir ditekan menang.
- * Contoh: tahan kanan, lalu tekan atas -> atas. Lepas atas sambil kanan masih ditahan ->
- * kembali ke kanan. Ini terasa lebih alami daripada urutan prioritas tetap.
+ * Arah: arah yang terakhir ditekan menang. Contoh: tahan kanan, lalu tekan atas -> atas.
+ * Lepas atas sambil kanan masih ditahan -> kembali ke kanan.
+ *
+ * Mercon: setiap tekanan tombol dicatat, lalu "dipakai" oleh panggilan getInputs()
+ * berikutnya. Tekanan tidak hilang walau frame itu tidak menjalankan tick, dan tidak
+ * terpakai dua kali walau frame itu menjalankan beberapa tick.
  */
 export class KeyboardInput {
   /** Untuk setiap pemain, arah yang sedang ditahan, urut dari yang paling lama. */
   private readonly heldDirections: Direction[][] = PLAYER_BINDINGS.map(() => []);
+  /** Untuk setiap pemain, true kalau tombol mercon ditekan dan belum dipakai tick. */
+  private readonly pendingBomb: boolean[] = PLAYER_BINDINGS.map(() => false);
 
   constructor(target: Window) {
     target.addEventListener("keydown", (event) => this.handleKeyDown(event));
@@ -38,39 +52,47 @@ export class KeyboardInput {
     target.addEventListener("blur", () => this.releaseAll());
   }
 
-  /** Jumlah pemain yang dikendalikan keyboard. */
-  get playerCount(): number {
-    return PLAYER_BINDINGS.length;
-  }
-
-  /** Input saat ini untuk setiap pemain keyboard, urut sesuai PLAYER_BINDINGS. */
+  /**
+   * Input untuk setiap pemain keyboard, urut sesuai PLAYER_BINDINGS. Memanggil fungsi ini
+   * memakai tekanan tombol mercon yang tertunda.
+   */
   getInputs(): PlayerInput[] {
-    return this.heldDirections.map((held) => ({ move: held[held.length - 1] ?? null }));
+    return this.heldDirections.map((held, index) => {
+      const placeBomb = this.pendingBomb[index] ?? false;
+      this.pendingBomb[index] = false;
+      return { move: held[held.length - 1] ?? null, placeBomb };
+    });
   }
 
   private handleKeyDown(event: KeyboardEvent): void {
-    const match = findBinding(event.code);
-    if (match === null) {
+    const action = findAction(event.code);
+    if (action === null) {
       return;
     }
-    // Mencegah panah dan spasi menggulir halaman.
+    // Mencegah panah, spasi, dan Enter menggulir halaman atau menekan tombol lain.
     event.preventDefault();
-    const held = this.heldDirections[match.playerIndex];
-    if (held === undefined || event.repeat) {
+    if (event.repeat) {
       return;
     }
-    removeDirection(held, match.direction);
-    held.push(match.direction);
+    if (action.kind === "bomb") {
+      this.pendingBomb[action.playerIndex] = true;
+      return;
+    }
+    const held = this.heldDirections[action.playerIndex];
+    if (held !== undefined) {
+      removeDirection(held, action.direction);
+      held.push(action.direction);
+    }
   }
 
   private handleKeyUp(event: KeyboardEvent): void {
-    const match = findBinding(event.code);
-    if (match === null) {
+    const action = findAction(event.code);
+    if (action === null || action.kind !== "move") {
       return;
     }
-    const held = this.heldDirections[match.playerIndex];
+    const held = this.heldDirections[action.playerIndex];
     if (held !== undefined) {
-      removeDirection(held, match.direction);
+      removeDirection(held, action.direction);
     }
   }
 
@@ -78,19 +100,23 @@ export class KeyboardInput {
     this.heldDirections.forEach((held) => {
       held.length = 0;
     });
+    this.pendingBomb.fill(false);
   }
 }
 
-/** Mencari pemain dan arah untuk sebuah kode tombol. null kalau tombol tidak dipakai. */
-function findBinding(code: string): { playerIndex: number; direction: Direction } | null {
+/** Mencari pemain dan aksi untuk sebuah kode tombol. null kalau tombol tidak dipakai. */
+function findAction(code: string): KeyAction | null {
   for (let playerIndex = 0; playerIndex < PLAYER_BINDINGS.length; playerIndex++) {
     const bindings = PLAYER_BINDINGS[playerIndex];
     if (bindings === undefined) {
       continue;
     }
+    if (bindings.bomb === code) {
+      return { playerIndex, kind: "bomb" };
+    }
     for (const direction of ["up", "down", "left", "right"] as const) {
       if (bindings[direction] === code) {
-        return { playerIndex, direction };
+        return { playerIndex, kind: "move", direction };
       }
     }
   }

@@ -24,7 +24,8 @@ const runner = new MatchRunner(startMatch(readSeedFromUrl() ?? createRandomSeed(
 
 view.resize();
 view.start((timeMs) => {
-  runner.advance(timeMs, collectInputs());
+  runner.advance(timeMs, collectInputs);
+  view.applyEvents(runner.drainEvents());
   view.draw(runner.previous, runner.current, runner.alpha, timeMs);
 });
 
@@ -58,7 +59,7 @@ function startMatch(seed: number): GameState {
 
 /**
  * Input untuk semua pemain: pemain keyboard di depan, sisanya diam. Langkah 6 mengganti
- * "diam" dengan keputusan bot.
+ * "diam" dengan keputusan bot. Dipanggil MatchRunner tepat sebelum setiap tick.
  */
 function collectInputs(): PlayerInput[] {
   const inputs = keyboard.getInputs();
@@ -72,6 +73,6 @@ function collectInputs(): PlayerInput[] {
 function updateHud(seed: number): void {
   hud.innerHTML =
     `<b>MERCON MANIA</b>` +
-    `<span>P1: W A S D &nbsp;|&nbsp; P2: panah &nbsp;|&nbsp; R = peta baru` +
+    `<span>P1: W A S D + Spasi &nbsp;|&nbsp; P2: panah + Enter &nbsp;|&nbsp; R = peta baru` +
     ` &nbsp;|&nbsp; seed ${seed}</span>`;
 }
