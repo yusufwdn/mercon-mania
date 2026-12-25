@@ -50,7 +50,7 @@ export function tryPlaceBomb(
  * - crateTiles: kardus yang terkena. Kardus menghentikan api dan tidak ikut menjadi api,
  *   supaya power-up yang muncul dari kardus tidak langsung terbakar api yang sama.
  */
-interface BlastArea {
+export interface BlastArea {
   flameTiles: TilePos[];
   crateTiles: TilePos[];
 }
@@ -65,11 +65,14 @@ interface BlastArea {
  *
  * Contoh jangkauan 2 di tempat terbuka: 1 + 4 x 2 = 9 petak api.
  *
+ * Diekspor supaya bot bisa memperkirakan ledakan dengan aturan yang sama persis
+ * (bot/danger.ts), bukan salinan yang bisa berbeda diam-diam.
+ *
  * Peta yang dipakai adalah peta di awal tick. Kardus yang hancur oleh ledakan lain di tick
  * yang sama tetap menghalangi, jadi dua mercon yang meledak bersamaan tidak bisa
  * "menembus" kardus yang sama.
  */
-function computeBlastArea(map: GameMap, bomb: BombState): BlastArea {
+export function computeBlastArea(map: GameMap, bomb: BombState): BlastArea {
   const flameTiles: TilePos[] = [{ x: bomb.tileX, y: bomb.tileY }];
   const crateTiles: TilePos[] = [];
 

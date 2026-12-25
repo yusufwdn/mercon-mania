@@ -10,6 +10,9 @@ export {
 } from "./map";
 export type { GameMap, MapConfig, TileKind, TilePos } from "./map";
 export { FLAME_TICKS, FUSE_TICKS } from "./bombs";
+export { Bot } from "./bot/Bot";
+export { BOT_DIFFICULTIES } from "./bot/difficulty";
+export type { BotDifficulty } from "./bot/difficulty";
 export {
   BASE_BOMB_CAPACITY,
   BASE_BOMB_RANGE,
