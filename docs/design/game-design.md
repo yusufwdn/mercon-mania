@@ -43,6 +43,9 @@ pemain tersisa terakhir menang.
 | Gerak | W A S D | Panah | Stik kiri / D-pad |
 | Taruh mercon | Spasi | Enter | Tombol A |
 
+Kalau beberapa arah ditahan bersamaan, arah yang terakhir ditekan yang dipakai. Melepas
+arah itu mengembalikan ke arah sebelumnya yang masih ditahan.
+
 Tendang mercon (setelah punya Sandal Jepit, v0.3) dilakukan dengan berjalan menabrak
 mercon, tanpa tombol tambahan.
 

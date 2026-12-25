@@ -4,8 +4,8 @@ Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.1 dalam pengerjaan. Generator peta dan arena 3D sudah jalan, gerak pemain
-menyusul.
+Status: v0.1 dalam pengerjaan. Generator peta, arena 3D, dan gerak pemain sudah jalan,
+mercon dan ledakan menyusul.
 
 ## Menjalankan
 
