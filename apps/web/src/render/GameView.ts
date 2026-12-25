@@ -23,10 +23,17 @@ import {
   type GameEvent,
   type GameState,
   type PlayerState,
+  type PowerUpState,
 } from "@mercon-mania/game";
 import { applyGosong, buildCharacter, sampleLookForPlayer } from "./buildCharacter";
 import { buildMap3d } from "./buildMap3d";
-import { buildBomb, buildFlame, type BombModel } from "./effects";
+import {
+  buildBomb,
+  buildFlame,
+  buildPowerUp,
+  type BombModel,
+  type PowerUpModel,
+} from "./effects";
 import { COLORS } from "./palette";
 
 /** Sudut kamera dari bidang datar, dalam derajat. 90 = tepat dari atas. */
@@ -55,7 +62,8 @@ const FACING_ROTATION: Record<Direction, number> = {
  * memulai loop frame. Detail Three.js tidak bocor ke luar kelas ini.
  *
  * Dua cara tampilan mengikuti logic:
- * - Dari state (setiap frame): posisi pemain, mercon, dan api disamakan dengan state.
+ * - Dari state (setiap frame): posisi pemain, mercon, api, dan power-up disamakan dengan
+ *   state.
  * - Dari event (sekali jalan): kardus yang hancur dihapus saat event crateDestroyed datang.
  *
  * Kamera tetap (tidak mengikuti pemain) dan selalu memuat seluruh peta, sesuai
@@ -70,7 +78,7 @@ export class GameView {
   /** Peta dan karakter ronde saat ini. Di-dispose seluruhnya saat ronde diganti. */
   private matchRoot: Group | null = null;
   /**
-   * Mercon dan api. Dipisah dari matchRoot karena memakai geometri dan material bersama
+   * Mercon, api, dan power-up. Dipisah dari matchRoot karena memakai geometri dan material bersama
    * (effects.ts) yang tidak boleh ikut di-dispose.
    */
   private readonly effectsRoot = new Group();
@@ -79,6 +87,8 @@ export class GameView {
   private crates = new Map<number, Mesh>();
   private readonly bombs = new Map<number, BombModel>();
   private readonly flames = new Map<number, Mesh>();
+  /** Power-up per kunci "indeksPetak:jenis". */
+  private readonly powerUps = new Map<string, PowerUpModel>();
   /** Waktu (ms) saat setiap pemain terlihat gosong, untuk menghilangkannya setelahnya. */
   private readonly burnedAtMs = new Map<number, number>();
 
@@ -126,7 +136,7 @@ export class GameView {
     });
     this.scene.add(map3d.root);
     this.matchRoot = map3d.root;
-    // Mercon dan api memakai koordinat petak yang sama dengan peta.
+    // Mercon, api, dan power-up memakai koordinat petak yang sama dengan peta.
     this.effectsRoot.position.copy(map3d.root.position);
 
     this.mapWidth = state.map.width;
@@ -166,11 +176,16 @@ export class GameView {
         this.showBurned(player, character, timeMs);
         return;
       }
+      if (current.phase === "ended") {
+        celebrate(character, player, timeMs);
+        return;
+      }
       const before = previous.players[index] ?? player;
       placeCharacter(character, before, player, alpha, timeMs);
     });
     this.syncBombs(current.bombs, timeMs);
     this.syncFlames(current.flames, timeMs);
+    this.syncPowerUps(current.powerUps, timeMs);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -268,11 +283,41 @@ export class GameView {
     }
   }
 
-  /** Menghapus semua mercon dan api dari tampilan (tanpa dispose, lihat effectsRoot). */
+  /**
+   * Menyamakan power-up di tampilan dengan power-up yang tergeletak di state. Power-up
+   * tersembunyi (hiddenPowerUps) sengaja tidak pernah dibaca di sini. Ikon melayang naik
+   * turun dan berputar pelan; fase dibedakan per petak supaya tidak bergerak serempak.
+   */
+  private syncPowerUps(powerUps: readonly PowerUpState[], timeMs: number): void {
+    const activeKeys = new Set<string>();
+    for (const powerUp of powerUps) {
+      const index = tileIndex(this.mapWidth, powerUp.tileX, powerUp.tileY);
+      const key = `${index}:${powerUp.kind}`;
+      activeKeys.add(key);
+      let model = this.powerUps.get(key);
+      if (model === undefined) {
+        model = buildPowerUp(powerUp.kind);
+        model.group.position.set(powerUp.tileX, 0, powerUp.tileY);
+        this.effectsRoot.add(model.group);
+        this.powerUps.set(key, model);
+      }
+      model.icon.rotation.y = timeMs * 0.002 + index;
+      model.icon.position.y = 0.4 + Math.sin(timeMs * 0.004 + index) * 0.05;
+    }
+    for (const [key, model] of this.powerUps) {
+      if (!activeKeys.has(key)) {
+        model.group.removeFromParent();
+        this.powerUps.delete(key);
+      }
+    }
+  }
+
+  /** Menghapus semua efek dari tampilan (tanpa dispose, lihat effectsRoot). */
   private clearEffects(): void {
     this.effectsRoot.clear();
     this.bombs.clear();
     this.flames.clear();
+    this.powerUps.clear();
   }
 
   /**
@@ -354,6 +399,17 @@ function placeCharacter(
   character.position.set(unitsToWorld(x), bounce * height, unitsToWorld(y));
   character.rotation.y = FACING_ROTATION[after.facing];
   character.scale.set(1 + squash * 0.06, 1 - squash * 0.08, 1 + squash * 0.06);
+}
+
+/**
+ * Animasi pemain yang masih hidup setelah ronde selesai: menghadap kamera dan melompat
+ * tinggi di tempat. Untuk pemenang, dan untuk semua yang bertahan saat waktu habis.
+ */
+function celebrate(character: Group, player: PlayerState, timeMs: number): void {
+  const jump = Math.abs(Math.sin(timeMs * 0.008 + player.id));
+  character.position.set(unitsToWorld(player.x), jump * 0.35, unitsToWorld(player.y));
+  character.rotation.y = FACING_ROTATION.down;
+  character.scale.setScalar(1);
 }
 
 /**

@@ -1,13 +1,15 @@
 import {
   BoxGeometry,
+  ConeGeometry,
   CylinderGeometry,
   Group,
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
 } from "three";
+import type { PowerUpKind } from "@mercon-mania/game";
 
-// Model mercon dan api. Keduanya sering dibuat dan dihapus selama ronde, jadi geometri dan
+// Model mercon, api, dan power-up. Keduanya sering dibuat dan dihapus selama ronde, jadi geometri dan
 // materialnya dibuat sekali dan dipakai bersama oleh semua mercon dan api. Karena dipakai
 // bersama, objek ini TIDAK boleh di-dispose saat satu mercon atau api hilang.
 
@@ -89,4 +91,108 @@ export function buildFlame(): Mesh {
   const flame = new Mesh(flameGeometry, flameMaterial);
   flame.position.y = 0.2;
   return flame;
+}
+
+// ---------------------------------------------------------------------------------------
+// Power-up. Placeholder dari bentuk dasar sampai ikon dari Google Flow masuk (v0.2).
+// Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh walau ikonnya kecil:
+// oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran.
+
+const POWER_UP_COLORS: Record<PowerUpKind, number> = {
+  range: 0xff8c1a,
+  bombs: 0xe63946,
+  speed: 0x4cc9f0,
+};
+
+const powerUpBaseGeometry = new CylinderGeometry(0.36, 0.36, 0.05, 24);
+const sackGeometry = new SphereGeometry(0.15, 12, 10);
+const sackTieGeometry = new ConeGeometry(0.06, 0.1, 8);
+const smallFlameGeometry = new ConeGeometry(0.06, 0.14, 8);
+const miniBombGeometry = new CylinderGeometry(0.045, 0.045, 0.22, 10);
+const stringGeometry = new CylinderGeometry(0.01, 0.01, 0.26, 4);
+const shoeSoleGeometry = new BoxGeometry(0.32, 0.05, 0.15);
+const shoeBodyGeometry = new BoxGeometry(0.3, 0.08, 0.14);
+const shoeAnkleGeometry = new BoxGeometry(0.12, 0.12, 0.14);
+
+const powerUpBaseMaterials: Record<PowerUpKind, MeshStandardMaterial> = {
+  range: glowMaterial(POWER_UP_COLORS.range),
+  bombs: glowMaterial(POWER_UP_COLORS.bombs),
+  speed: glowMaterial(POWER_UP_COLORS.speed),
+};
+const sackMaterial = new MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 });
+const shoeMaterial = new MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.6 });
+const shoeSoleMaterial = new MeshStandardMaterial({ color: 0x1d3557, roughness: 0.8 });
+
+/** Material alas yang sedikit menyala, supaya power-up menonjol di lantai yang gelap. */
+function glowMaterial(color: number): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, emissive: color, emissiveIntensity: 0.6 });
+}
+
+/**
+ * Model satu power-up.
+ * - group: seluruh power-up, diletakkan di tengah petak.
+ * - icon: bagian yang melayang dan berputar, dianimasikan oleh GameView.
+ */
+export interface PowerUpModel {
+  group: Group;
+  icon: Group;
+}
+
+/**
+ * Membuat power-up: alas bulat berwarna di lantai dan ikon kecil di atasnya.
+ * Dipanggil dari GameView setiap ada power-up baru di state.
+ */
+export function buildPowerUp(kind: PowerUpKind): PowerUpModel {
+  const group = new Group();
+  const base = new Mesh(powerUpBaseGeometry, powerUpBaseMaterials[kind]);
+  base.position.y = 0.03;
+  group.add(base);
+
+  const icon = buildPowerUpIcon(kind);
+  icon.position.y = 0.4;
+  icon.traverse((part) => {
+    part.castShadow = true;
+  });
+  group.add(icon);
+  return { group, icon };
+}
+
+/** Ikon sesuai jenis: karung mesiu, tiga mercon terikat, atau sepatu. */
+function buildPowerUpIcon(kind: PowerUpKind): Group {
+  const icon = new Group();
+  switch (kind) {
+    case "range": {
+      const sack = new Mesh(sackGeometry, sackMaterial);
+      sack.scale.y = 1.1;
+      const tie = new Mesh(sackTieGeometry, sackMaterial);
+      tie.position.y = 0.17;
+      const flame = new Mesh(smallFlameGeometry, flameMaterial);
+      flame.position.y = 0.28;
+      icon.add(sack, tie, flame);
+      break;
+    }
+    case "bombs": {
+      for (const offset of [-0.1, 0, 0.1]) {
+        const bomb = new Mesh(miniBombGeometry, bombBodyMaterial);
+        bomb.position.x = offset;
+        icon.add(bomb);
+      }
+      const string = new Mesh(stringGeometry, fuseMaterial);
+      string.rotation.z = Math.PI / 2;
+      string.position.y = 0.12;
+      icon.add(string);
+      break;
+    }
+    case "speed": {
+      const sole = new Mesh(shoeSoleGeometry, shoeSoleMaterial);
+      sole.position.y = -0.08;
+      const body = new Mesh(shoeBodyGeometry, shoeMaterial);
+      body.position.y = -0.02;
+      const ankle = new Mesh(shoeAnkleGeometry, shoeMaterial);
+      ankle.position.set(-0.09, 0.07, 0);
+      icon.add(sole, body, ankle);
+      break;
+    }
+  }
+  return icon;
 }
