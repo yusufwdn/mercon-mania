@@ -3,7 +3,6 @@ import {
   DirectionalLight,
   Group,
   HemisphereLight,
-  Material,
   Mesh,
   MeshStandardMaterial,
   PCFSoftShadowMap,
@@ -25,8 +24,9 @@ import {
   type PlayerState,
   type PowerUpState,
 } from "@mercon-mania/game";
-import { applyGosong, buildCharacter, sampleLookForPlayer } from "./buildCharacter";
+import type { CharacterLook } from "../character/look";
 import { buildMap3d } from "./buildMap3d";
+import { applyGosong, buildCharacter } from "./character/buildCharacter";
 import {
   buildBomb,
   buildFlame,
@@ -34,7 +34,18 @@ import {
   type BombModel,
   type PowerUpModel,
 } from "./effects";
-import { COLORS } from "./palette";
+import { COLORS, PLAYER_COLORS } from "./palette";
+import { disposeObjectTree } from "./dispose";
+import { buildPlayerMarker } from "./playerMarker";
+
+/**
+ * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
+ * Disusun main.ts (pemain keyboard: pilihan sendiri, bot: acak), urut sesuai id pemain.
+ */
+export interface PlayerAppearance {
+  look: CharacterLook;
+  label: string;
+}
 
 /** Sudut kamera dari bidang datar, dalam derajat. 90 = tepat dari atas. */
 const CAMERA_ANGLE_DEG = 65;
@@ -84,6 +95,8 @@ export class GameView {
   private readonly effectsRoot = new Group();
 
   private characters: Group[] = [];
+  /** Cincin dan label per pemain, urut sama dengan characters. */
+  private markers: Group[] = [];
   private crates = new Map<number, Mesh>();
   private readonly bombs = new Map<number, BombModel>();
   private readonly flames = new Map<number, Mesh>();
@@ -115,11 +128,13 @@ export class GameView {
   }
 
   /**
-   * Membangun tampilan untuk ronde baru: peta dan satu karakter per pemain. Ronde lama
-   * dihapus dari scene dan memorinya dilepas.
+   * Membangun tampilan untuk ronde baru: peta, lalu satu karakter dan satu penanda per
+   * pemain. Ronde lama dihapus dari scene dan memorinya dilepas.
    * Dipanggil dari main.ts saat ronde dimulai atau saat tombol R ditekan.
+   * Input: state awal ronde dan tampilan setiap pemain (urut id). Melempar Error kalau
+   * ada pemain tanpa tampilan.
    */
-  showMatch(state: GameState): void {
+  showMatch(state: GameState, appearances: readonly PlayerAppearance[]): void {
     if (this.matchRoot !== null) {
       this.scene.remove(this.matchRoot);
       disposeObjectTree(this.matchRoot);
@@ -129,11 +144,19 @@ export class GameView {
 
     const map3d = buildMap3d(state.map);
     this.crates = map3d.crates;
-    this.characters = state.players.map((player) => {
-      const character = buildCharacter(sampleLookForPlayer(player.id));
-      map3d.root.add(character);
-      return character;
-    });
+    this.characters = [];
+    this.markers = [];
+    for (const player of state.players) {
+      const appearance = appearances[player.id];
+      if (appearance === undefined) {
+        throw new Error(`No appearance for player ${player.id}`);
+      }
+      const character = buildCharacter(appearance.look);
+      const marker = buildPlayerMarker(PLAYER_COLORS[player.id] ?? 0xffffff, appearance.label);
+      map3d.root.add(character, marker);
+      this.characters.push(character);
+      this.markers.push(marker);
+    }
     this.scene.add(map3d.root);
     this.matchRoot = map3d.root;
     // Mercon, api, dan power-up memakai koordinat petak yang sama dengan peta.
@@ -169,19 +192,23 @@ export class GameView {
   draw(previous: GameState, current: GameState, alpha: number, timeMs: number): void {
     current.players.forEach((player, index) => {
       const character = this.characters[index];
-      if (character === undefined) {
+      const marker = this.markers[index];
+      if (character === undefined || marker === undefined) {
         return;
       }
       if (!player.alive) {
+        marker.visible = false;
         this.showBurned(player, character, timeMs);
         return;
       }
       if (current.phase === "ended") {
         celebrate(character, player, timeMs);
-        return;
+      } else {
+        const before = previous.players[index] ?? player;
+        placeCharacter(character, before, player, alpha, timeMs);
       }
-      const before = previous.players[index] ?? player;
-      placeCharacter(character, before, player, alpha, timeMs);
+      // Penanda mengikuti posisi karakter di lantai, tanpa ikut membal.
+      marker.position.set(character.position.x, 0, character.position.z);
     });
     this.syncBombs(current.bombs, timeMs);
     this.syncFlames(current.flames, timeMs);
@@ -419,26 +446,4 @@ function celebrate(character: Group, player: PlayerState, timeMs: number): void 
  */
 function unitsToWorld(units: number): number {
   return units / TILE_UNITS - 0.5;
-}
-
-/**
- * Melepas geometri, material, dan tekstur sebuah objek beserta seluruh anaknya dari
- * memori GPU. Three.js tidak melakukannya otomatis; tanpa ini, mengganti ronde
- * berkali-kali membuat memori GPU terus naik.
- */
-function disposeObjectTree(root: Group): void {
-  const materials = new Set<Material>();
-  root.traverse((object) => {
-    if (object instanceof Mesh) {
-      object.geometry.dispose();
-      const list: Material[] = Array.isArray(object.material) ? object.material : [object.material];
-      list.forEach((material) => materials.add(material));
-    }
-  });
-  materials.forEach((material) => {
-    if (material instanceof MeshStandardMaterial) {
-      material.map?.dispose();
-    }
-    material.dispose();
-  });
 }

@@ -81,6 +81,153 @@
         margin: 0;
         font-size: 18px;
       }
+      button {
+        font-family: inherit;
+        background: #3a2a44;
+        color: #e8dcc8;
+        border: 2px solid #5c4668;
+        border-radius: 8px;
+        padding: 8px 14px;
+        font-size: 15px;
+        cursor: pointer;
+      }
+      button:hover {
+        background: #4d3859;
+      }
+      #title {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        background: linear-gradient(rgba(27, 18, 32, 0.35), rgba(27, 18, 32, 0.85));
+        color: #e8dcc8;
+        text-align: center;
+      }
+      #title[hidden],
+      #customize[hidden],
+      #hud[hidden],
+      #help[hidden] {
+        display: none;
+      }
+      #title h1 {
+        margin: 0;
+        font-size: 84px;
+        color: #ffd166;
+        letter-spacing: 4px;
+        text-shadow: 0 6px 0 #8f3b2e, 0 12px 24px rgba(0, 0, 0, 0.6);
+      }
+      .title-tagline {
+        margin: 12px 0 32px;
+        font-size: 18px;
+      }
+      .title-buttons {
+        display: flex;
+        gap: 16px;
+      }
+      .title-buttons button {
+        font-size: 22px;
+        padding: 14px 28px;
+        border-color: #ffd166;
+      }
+      .title-buttons span {
+        margin-left: 10px;
+        font-size: 13px;
+        color: #b8a99a;
+      }
+      .title-info {
+        margin-top: 28px;
+        font-size: 14px;
+        color: #b8a99a;
+      }
+      #customize {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        gap: 24px;
+        padding: 32px;
+        box-sizing: border-box;
+        background: rgba(27, 18, 32, 0.94);
+        color: #e8dcc8;
+      }
+      .customize-preview-panel {
+        flex: 1;
+        display: flex;
+        flex-direction: column;
+      }
+      .customize-preview {
+        flex: 1;
+        min-height: 0;
+        cursor: grab;
+      }
+      .customize-hint {
+        margin: 8px 0 0;
+        text-align: center;
+        font-size: 13px;
+        color: #8f7f9a;
+      }
+      .customize-side {
+        width: 590px;
+        display: flex;
+        flex-direction: column;
+        overflow-y: auto;
+      }
+      .customize-side h2 {
+        margin: 0 0 12px;
+        color: #ffd166;
+      }
+      .customize-tabs {
+        display: flex;
+        gap: 8px;
+        margin-bottom: 8px;
+      }
+      .customize-tabs button.active {
+        background: #5c4668;
+      }
+      .customize-row {
+        display: flex;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid #3a2a44;
+      }
+      .customize-label {
+        width: 150px;
+        flex-shrink: 0;
+        color: #b8a99a;
+      }
+      .customize-items {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .customize-value {
+        min-width: 190px;
+        text-align: center;
+        font-weight: bold;
+      }
+      .customize-note {
+        color: #8f7f9a;
+        font-style: italic;
+      }
+      button.customize-swatch {
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border-radius: 50%;
+        border: 2px solid rgba(0, 0, 0, 0.4);
+      }
+      button.customize-swatch.active {
+        border-color: #ffd166;
+        box-shadow: 0 0 0 2px #ffd166;
+      }
+      .customize-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 20px;
+      }
     </style>
   </head>
   <body>

@@ -15,6 +15,7 @@ export class Hud {
   private readonly alive: HTMLElement;
   private readonly playerStats: HTMLElement[];
   private readonly help: HTMLElement;
+  private readonly bar: HTMLElement;
   /** Bagian bantuan yang berubah per ronde (tombol, bot, seed), tanpa keterangan suara. */
   private helpText = "";
   private muted = false;
@@ -39,6 +40,7 @@ export class Hud {
     statsGroup.append(...this.playerStats);
     bar.append(title, this.timer, this.alive, statsGroup);
     this.help = help;
+    this.bar = bar;
   }
 
   /**
@@ -54,9 +56,18 @@ export class Hud {
     if (botCount > 0) {
       parts.push(`${botCount} bot ${DIFFICULTY_LABELS[options.botDifficulty]}`);
     }
-    parts.push("R = peta baru", `seed ${seed}`);
+    parts.push("R = peta baru", "Esc = menu", `seed ${seed}`);
     this.helpText = parts.join("  |  ");
     this.renderHelp();
+  }
+
+  /**
+   * Menampilkan atau menyembunyikan HUD dan teks bantuan. Disembunyikan di layar judul dan
+   * kustomisasi, karena arena di belakangnya hanya berisi bot.
+   */
+  setVisible(visible: boolean): void {
+    this.bar.hidden = !visible;
+    this.help.hidden = !visible;
   }
 
   /** Mencatat keadaan mute dan menampilkannya di teks bantuan. Dipanggil dari AudioDirector. */

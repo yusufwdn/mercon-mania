@@ -1,4 +1,4 @@
-import { CanvasTexture, SRGBColorSpace } from "three";
+import { CanvasTexture, RepeatWrapping, SRGBColorSpace } from "three";
 import { COLORS } from "./palette";
 
 // Tekstur placeholder yang digambar dengan canvas 2D, supaya v0.1 tidak butuh file
@@ -65,4 +65,56 @@ export function createBrickTexture(baseColor: string, lineColor: string): Canvas
       }
     }
   });
+}
+
+/**
+ * Motif kain sarung kotak-kotak, abu-abu terang. Warnanya datang dari material
+ * (color x tekstur), jadi satu tekstur cukup untuk semua pilihan warna.
+ * Dipanggil dari render/character/clothing.ts, satu tekstur per karakter supaya ikut
+ * dilepas dari memori bersama karakternya saat ronde diganti.
+ */
+export function createPlaidTexture(): CanvasTexture {
+  const texture = createCanvasTexture((ctx, size) => {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    const band = size / 8;
+    ctx.fillStyle = "rgba(0, 0, 0, 0.28)";
+    for (let i = 0; i < size; i += band * 2) {
+      ctx.fillRect(i, 0, band, size);
+      ctx.fillRect(0, i, size, band);
+    }
+    ctx.fillStyle = "rgba(255, 255, 255, 0.5)";
+    ctx.fillRect(0, size / 2 - 2, size, 4);
+    ctx.fillRect(size / 2 - 2, 0, 4, size);
+  });
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(3, 1);
+  return texture;
+}
+
+/** Motif batik sederhana (lingkaran kawung), abu-abu terang. Sama seperti createPlaidTexture. */
+export function createBatikTexture(): CanvasTexture {
+  const texture = createCanvasTexture((ctx, size) => {
+    ctx.fillStyle = "#ffffff";
+    ctx.fillRect(0, 0, size, size);
+    ctx.strokeStyle = "rgba(0, 0, 0, 0.35)";
+    ctx.fillStyle = "rgba(0, 0, 0, 0.18)";
+    ctx.lineWidth = 4;
+    const cell = size / 4;
+    for (let y = 0; y < 4; y++) {
+      for (let x = 0; x < 4; x++) {
+        const cx = x * cell + cell / 2;
+        const cy = y * cell + cell / 2;
+        ctx.beginPath();
+        ctx.ellipse(cx, cy, cell * 0.38, cell * 0.22, Math.PI / 4, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.stroke();
+      }
+    }
+  });
+  texture.wrapS = RepeatWrapping;
+  texture.wrapT = RepeatWrapping;
+  texture.repeat.set(2, 1);
+  return texture;
 }

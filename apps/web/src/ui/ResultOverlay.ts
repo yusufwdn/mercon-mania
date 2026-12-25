@@ -26,7 +26,7 @@ export class ResultOverlay {
     this.root.hidden = true;
     this.title = document.createElement("h1");
     const hint = document.createElement("p");
-    hint.textContent = "Spasi atau Enter: ronde berikutnya";
+    hint.textContent = "Spasi atau Enter: ronde berikutnya  |  Esc: menu";
     this.root.append(this.title, hint);
     parent.append(this.root);
 

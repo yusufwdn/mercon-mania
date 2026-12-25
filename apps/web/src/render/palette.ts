@@ -16,7 +16,11 @@ export const COLORS = {
   crateTape: "#e2c48a",
 } as const;
 
-/** Warna baju 8 pemain, urutannya sama dengan urutan titik muncul. */
+/**
+ * Warna slot 8 pemain, urutannya sama dengan urutan titik muncul. Dipakai cincin dan label
+ * penanda di arena (playerMarker.ts), HUD, dan layar hasil. Bukan warna baju: baju dipilih
+ * sendiri (character/look.ts).
+ */
 export const PLAYER_COLORS: readonly number[] = [
   0xe74c3c, // merah
   0x3498db, // biru

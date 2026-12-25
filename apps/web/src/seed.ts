@@ -31,6 +31,16 @@ export function createRandomSeed(): number {
 }
 
 /**
+ * Menghapus seed dari URL. Dipanggil saat kembali ke layar judul, supaya refresh membuka
+ * layar judul lagi, bukan langsung masuk arena.
+ */
+export function clearSeedFromUrl(): void {
+  const url = new URL(window.location.href);
+  url.searchParams.delete(SEED_PARAM);
+  window.history.replaceState(null, "", url);
+}
+
+/**
  * Menulis seed ke URL tanpa memuat ulang halaman, supaya refresh tetap memberi peta
  * yang sama.
  */
