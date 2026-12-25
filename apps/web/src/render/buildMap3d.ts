@@ -1,33 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
 import { getTile, type GameMap } from "@mercon-mania/game";
-import { COLORS, PLAYER_COLORS } from "./palette";
-import { buildCharacter, type CharacterLook } from "./buildCharacter";
+import { COLORS } from "./palette";
 import { createBrickTexture, createCrateTexture } from "./textures";
-
-/**
- * Hasil pembangunan peta 3D.
- * - root: satu Group berisi semuanya, cukup dihapus dari scene untuk mengganti peta.
- * - characters: karakter di titik muncul, disimpan supaya bisa dianimasikan (membal).
- */
-export interface Map3d {
-  root: Group;
-  characters: Group[];
-}
-
-/**
- * Tampilan contoh untuk 8 karakter sampai layar kustomisasi dibuat (v0.2). Sekaligus
- * memperlihatkan variasi warna kulit, sarung, dan penutup kepala.
- */
-const SAMPLE_LOOKS: Omit<CharacterLook, "top">[] = [
-  { skin: 0xf1c9a5, sarung: 0x2e4a7d, headwear: "peci-hitam" },
-  { skin: 0xc68e5e, sarung: 0x7d2e2e, headwear: "none" },
-  { skin: 0x8d5a3b, sarung: 0x3d6b35, headwear: "peci-putih" },
-  { skin: 0xe0ac7e, sarung: 0x5a3d7d, headwear: "kerudung" },
-  { skin: 0xa8714a, sarung: 0x7d6a2e, headwear: "topi" },
-  { skin: 0x6b4229, sarung: 0x2e6b6b, headwear: "peci-hitam" },
-  { skin: 0xf1c9a5, sarung: 0x6b2e5a, headwear: "kerudung" },
-  { skin: 0xc68e5e, sarung: 0x3a3a3a, headwear: "topi" },
-];
 
 /**
  * Ukuran blok dalam unit dunia (1 unit = 1 petak).
@@ -43,14 +17,16 @@ const CRATE_HEIGHT = 0.6;
 /**
  * Membangun peta 3D dari GameMap hasil generateMap.
  *
- * Dipanggil dari: GameView.showMap() setiap kali peta dibuat ulang.
+ * Dipanggil dari: GameView.showMatch() setiap kali ronde baru dimulai.
+ * Output: satu Group berisi semua petak. GameView menambahkan karakter ke Group yang
+ * sama supaya ikut tergeser ke tengah dan bisa dihapus sekaligus.
  * Koordinat: petak (x, y) di grid menjadi posisi (x, 0, y) di dunia 3D, lalu seluruh
  * peta digeser supaya titik tengahnya di (0, 0, 0). Sumbu y Three.js adalah "atas".
  *
  * Geometri dan material dibuat sekali lalu dipakai bersama semua petak sejenis, jadi
  * 315 petak tidak membuat 315 material.
  */
-export function buildMap3d(map: GameMap): Map3d {
+export function buildMap3d(map: GameMap): Group {
   const root = new Group();
   root.position.set(-(map.width - 1) / 2, 0, -(map.height - 1) / 2);
 
@@ -105,16 +81,5 @@ export function buildMap3d(map: GameMap): Map3d {
     }
   }
 
-  const characters = map.spawns.map((spawn, index) => {
-    const sample = SAMPLE_LOOKS[index % SAMPLE_LOOKS.length];
-    if (sample === undefined) {
-      throw new Error(`No sample look for character ${index}`);
-    }
-    const character = buildCharacter({ ...sample, top: PLAYER_COLORS[index] ?? 0xffffff });
-    character.position.set(spawn.x, 0, spawn.y);
-    root.add(character);
-    return character;
-  });
-
-  return { root, characters };
+  return root;
 }

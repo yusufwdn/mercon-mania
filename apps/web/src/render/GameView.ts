@@ -1,6 +1,7 @@
 import {
   Color,
   DirectionalLight,
+  Group,
   HemisphereLight,
   Material,
   Mesh,
@@ -11,8 +12,9 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import type { GameMap } from "@mercon-mania/game";
-import { buildMap3d, type Map3d } from "./buildMap3d";
+import { TILE_UNITS, type Direction, type GameState, type PlayerState } from "@mercon-mania/game";
+import { buildCharacter, sampleLookForPlayer } from "./buildCharacter";
+import { buildMap3d } from "./buildMap3d";
 import { COLORS } from "./palette";
 
 /** Sudut kamera dari bidang datar, dalam derajat. 90 = tepat dari atas. */
@@ -20,11 +22,22 @@ const CAMERA_ANGLE_DEG = 65;
 const FIELD_OF_VIEW_DEG = 35;
 
 /**
+ * Rotasi karakter (sumbu y, radian) untuk setiap arah hadap. Model menghadap +z (ke arah
+ * kamera) saat rotasi 0, jadi "down" = 0, "up" = berbalik 180 derajat.
+ */
+const FACING_ROTATION: Record<Direction, number> = {
+  down: 0,
+  right: Math.PI / 2,
+  up: Math.PI,
+  left: -Math.PI / 2,
+};
+
+/**
  * Lapisan tampilan 3D: memegang renderer, scene, cahaya, dan kamera Three.js.
  *
- * Dibuat sekali dari main.ts. Pemanggil hanya berurusan dengan tiga hal:
- * showMap() untuk menampilkan peta, resize() saat jendela berubah, dan start() untuk
- * mulai menggambar setiap frame. Detail Three.js tidak bocor ke luar kelas ini.
+ * Dibuat sekali dari main.ts. Pemanggil hanya berurusan dengan empat hal:
+ * showMatch() saat ronde dimulai, draw() setiap frame, resize() saat jendela berubah,
+ * dan start() untuk memulai loop frame. Detail Three.js tidak bocor ke luar kelas ini.
  *
  * Kamera tetap (tidak mengikuti pemain) dan selalu memuat seluruh peta, sesuai
  * docs/design/game-design.md Bagian 4.1.
@@ -34,7 +47,10 @@ export class GameView {
   private readonly renderer: WebGLRenderer;
   private readonly scene: Scene;
   private readonly camera: PerspectiveCamera;
-  private currentMap: Map3d | null = null;
+  /** Group berisi peta dan karakter ronde saat ini. */
+  private matchRoot: Group | null = null;
+  /** Karakter 3D, characters[i] untuk players[i]. */
+  private characters: Group[] = [];
   private mapWidth = 1;
   private mapHeight = 1;
 
@@ -57,19 +73,51 @@ export class GameView {
   }
 
   /**
-   * Menampilkan peta baru. Peta lama dihapus dari scene dan memorinya dilepas.
+   * Membangun tampilan untuk ronde baru: peta dan satu karakter per pemain. Ronde lama
+   * dihapus dari scene dan memorinya dilepas.
    * Dipanggil dari main.ts saat ronde dimulai atau saat tombol R ditekan.
    */
-  showMap(map: GameMap): void {
-    if (this.currentMap !== null) {
-      this.scene.remove(this.currentMap.root);
-      disposeMap(this.currentMap);
+  showMatch(state: GameState): void {
+    if (this.matchRoot !== null) {
+      this.scene.remove(this.matchRoot);
+      disposeObjectTree(this.matchRoot);
     }
-    this.currentMap = buildMap3d(map);
-    this.scene.add(this.currentMap.root);
-    this.mapWidth = map.width;
-    this.mapHeight = map.height;
+
+    const root = buildMap3d(state.map);
+    this.characters = state.players.map((player) => {
+      const character = buildCharacter(sampleLookForPlayer(player.id));
+      root.add(character);
+      return character;
+    });
+    this.scene.add(root);
+    this.matchRoot = root;
+
+    this.mapWidth = state.map.width;
+    this.mapHeight = state.map.height;
     this.fitCamera();
+  }
+
+  /**
+   * Menggambar satu frame.
+   *
+   * Dipanggil dari main.ts setiap frame, setelah MatchRunner memajukan game.
+   * Input: state sebelum dan sesudah tick terakhir, alpha (0 sampai 1) untuk interpolasi,
+   * dan waktu frame untuk animasi membal.
+   *
+   * Posisi karakter = previous + (current - previous) * alpha, lalu diubah dari unit
+   * logic ke unit dunia 3D. Contoh: pemain di x 1800 (tengah petak 1) -> 1800 / 1200 -
+   * 0,5 = 1, tepat di petak 1 dalam Group peta.
+   */
+  draw(previous: GameState, current: GameState, alpha: number, timeMs: number): void {
+    current.players.forEach((player, index) => {
+      const character = this.characters[index];
+      if (character === undefined) {
+        return;
+      }
+      const before = previous.players[index] ?? player;
+      placeCharacter(character, before, player, alpha, timeMs);
+    });
+    this.renderer.render(this.scene, this.camera);
   }
 
   /** Menyesuaikan ukuran canvas dan kamera dengan ukuran container saat ini. */
@@ -82,9 +130,13 @@ export class GameView {
     this.fitCamera();
   }
 
-  /** Mulai menggambar setiap frame (mengikuti refresh rate monitor). */
-  start(): void {
-    this.renderer.setAnimationLoop((timeMs) => this.renderFrame(timeMs));
+  /**
+   * Memulai loop frame (mengikuti refresh rate monitor). `onFrame` dipanggil setiap
+   * frame dengan waktu dalam milidetik; di dalamnya pemanggil memajukan game lalu
+   * memanggil draw().
+   */
+  start(onFrame: (timeMs: number) => void): void {
+    this.renderer.setAnimationLoop(onFrame);
   }
 
   /**
@@ -137,32 +189,52 @@ export class GameView {
     this.camera.position.set(0, Math.sin(angle) * distance, Math.cos(angle) * distance);
     this.camera.lookAt(0, 0, 0);
   }
-
-  /**
-   * Dipanggil setiap frame. Untuk sekarang karakter hanya membal di tempat (contoh
-   * animasi chibi tanpa frame gambar), dengan selisih fase supaya tidak serempak.
-   * Mulai langkah 3, posisi karakter diambil dari state game.
-   */
-  private renderFrame(timeMs: number): void {
-    this.currentMap?.characters.forEach((character, index) => {
-      const phase = timeMs * 0.006 + index * 0.9;
-      const bounce = Math.abs(Math.sin(phase));
-      const squash = 1 - bounce;
-      character.position.y = bounce * 0.12;
-      character.scale.set(1 + squash * 0.06, 1 - squash * 0.08, 1 + squash * 0.06);
-    });
-    this.renderer.render(this.scene, this.camera);
-  }
 }
 
 /**
- * Melepas geometri, material, dan tekstur peta dari memori GPU. Three.js tidak
- * melakukannya otomatis; tanpa ini, mengganti peta berkali-kali membuat memori GPU
- * terus naik.
+ * Mengatur posisi, arah hadap, dan animasi satu karakter.
+ *
+ * Saat berjalan, karakter membal cepat dan sedikit memipih setiap mendarat (squash and
+ * stretch). Saat diam, karakter hanya "bernapas" pelan. Fase dibedakan per pemain supaya
+ * karakter yang diam tidak bergerak serempak.
  */
-function disposeMap(map: Map3d): void {
+function placeCharacter(
+  character: Group,
+  before: PlayerState,
+  after: PlayerState,
+  alpha: number,
+  timeMs: number,
+): void {
+  const x = before.x + (after.x - before.x) * alpha;
+  const y = before.y + (after.y - before.y) * alpha;
+  const isMoving = before.x !== after.x || before.y !== after.y;
+
+  const phase = timeMs * (isMoving ? 0.018 : 0.004) + after.id * 0.9;
+  const bounce = Math.abs(Math.sin(phase));
+  const height = isMoving ? 0.12 : 0.03;
+  const squash = (1 - bounce) * (isMoving ? 1 : 0.3);
+
+  character.position.set(unitsToWorld(x), bounce * height, unitsToWorld(y));
+  character.rotation.y = FACING_ROTATION[after.facing];
+  character.scale.set(1 + squash * 0.06, 1 - squash * 0.08, 1 + squash * 0.06);
+}
+
+/**
+ * Mengubah posisi logic (unit, 1 petak = 1200, titik tengah petak n = n * 1200 + 600)
+ * menjadi posisi dunia 3D di dalam Group peta (titik tengah petak n = n).
+ */
+function unitsToWorld(units: number): number {
+  return units / TILE_UNITS - 0.5;
+}
+
+/**
+ * Melepas geometri, material, dan tekstur sebuah objek beserta seluruh anaknya dari
+ * memori GPU. Three.js tidak melakukannya otomatis; tanpa ini, mengganti ronde
+ * berkali-kali membuat memori GPU terus naik.
+ */
+function disposeObjectTree(root: Group): void {
   const materials = new Set<Material>();
-  map.root.traverse((object) => {
+  root.traverse((object) => {
     if (object instanceof Mesh) {
       object.geometry.dispose();
       const list: Material[] = Array.isArray(object.material) ? object.material : [object.material];

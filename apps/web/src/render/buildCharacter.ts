@@ -7,6 +7,7 @@ import {
   MeshStandardMaterial,
   SphereGeometry,
 } from "three";
+import { PLAYER_COLORS } from "./palette";
 
 /**
  * Pembesaran model karakter. Ukuran dasar sekitar 0,9 petak terlalu kecil dilihat dari
@@ -132,4 +133,29 @@ function addHeadwear(character: Group, headwear: Headwear): void {
       return;
     }
   }
+}
+
+/**
+ * Tampilan contoh untuk 8 pemain sampai layar kustomisasi dibuat (v0.2). Sekaligus
+ * memperlihatkan variasi warna kulit, sarung, dan penutup kepala. Warna baju diambil dari
+ * warna pemain supaya mudah dibedakan.
+ */
+const SAMPLE_LOOKS: readonly Omit<CharacterLook, "top">[] = [
+  { skin: 0xf1c9a5, sarung: 0x2e4a7d, headwear: "peci-hitam" },
+  { skin: 0xc68e5e, sarung: 0x7d2e2e, headwear: "none" },
+  { skin: 0x8d5a3b, sarung: 0x3d6b35, headwear: "peci-putih" },
+  { skin: 0xe0ac7e, sarung: 0x5a3d7d, headwear: "kerudung" },
+  { skin: 0xa8714a, sarung: 0x7d6a2e, headwear: "topi" },
+  { skin: 0x6b4229, sarung: 0x2e6b6b, headwear: "peci-hitam" },
+  { skin: 0xf1c9a5, sarung: 0x6b2e5a, headwear: "kerudung" },
+  { skin: 0xc68e5e, sarung: 0x3a3a3a, headwear: "topi" },
+];
+
+/** Tampilan contoh untuk pemain ke-index (0 sampai 7). */
+export function sampleLookForPlayer(index: number): CharacterLook {
+  const sample = SAMPLE_LOOKS[index % SAMPLE_LOOKS.length];
+  if (sample === undefined) {
+    throw new Error(`No sample look for player ${index}`);
+  }
+  return { ...sample, top: PLAYER_COLORS[index] ?? 0xffffff };
 }
