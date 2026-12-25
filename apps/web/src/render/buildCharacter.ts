@@ -3,6 +3,7 @@ import {
   ConeGeometry,
   CylinderGeometry,
   Group,
+  IcosahedronGeometry,
   Mesh,
   MeshStandardMaterial,
   SphereGeometry,
@@ -158,4 +159,35 @@ export function sampleLookForPlayer(index: number): CharacterLook {
     throw new Error(`No sample look for player ${index}`);
   }
   return { ...sample, top: PLAYER_COLORS[index] ?? 0xffffff };
+}
+
+const GOSONG_COLOR = 0x2b2522;
+
+/**
+ * Mengubah karakter menjadi versi gosong: semua bagian menghitam dan muncul rambut kribo
+ * hangus di kepala. Efek kartun, bukan luka (docs/design/game-design.md Bagian 4.5).
+ *
+ * Dipanggil dari: GameView saat pemain berubah dari hidup menjadi gosong.
+ * Aman karena setiap karakter punya material sendiri (dibuat di buildCharacter), jadi
+ * mengubah warnanya tidak memengaruhi karakter lain.
+ */
+export function applyGosong(character: Group): void {
+  character.traverse((part) => {
+    if (part instanceof Mesh && part.material instanceof MeshStandardMaterial) {
+      part.material.color.setHex(GOSONG_COLOR);
+      part.material.roughness = 1;
+    }
+  });
+
+  const model = character.children[0];
+  if (!(model instanceof Group)) {
+    throw new Error("Character is missing its inner model group");
+  }
+  const afro = new Mesh(
+    new IcosahedronGeometry(0.27, 1),
+    new MeshStandardMaterial({ color: 0x1a1614, roughness: 1, flatShading: true }),
+  );
+  afro.position.y = 0.86;
+  afro.castShadow = true;
+  model.add(afro);
 }

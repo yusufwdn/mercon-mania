@@ -12,14 +12,29 @@ import {
   Scene,
   WebGLRenderer,
 } from "three";
-import { TILE_UNITS, type Direction, type GameState, type PlayerState } from "@mercon-mania/game";
-import { buildCharacter, sampleLookForPlayer } from "./buildCharacter";
+import {
+  FLAME_TICKS,
+  FUSE_TICKS,
+  TILE_UNITS,
+  tileIndex,
+  type BombState,
+  type Direction,
+  type FlameState,
+  type GameEvent,
+  type GameState,
+  type PlayerState,
+} from "@mercon-mania/game";
+import { applyGosong, buildCharacter, sampleLookForPlayer } from "./buildCharacter";
 import { buildMap3d } from "./buildMap3d";
+import { buildBomb, buildFlame, type BombModel } from "./effects";
 import { COLORS } from "./palette";
 
 /** Sudut kamera dari bidang datar, dalam derajat. 90 = tepat dari atas. */
 const CAMERA_ANGLE_DEG = 65;
 const FIELD_OF_VIEW_DEG = 35;
+
+/** Berapa lama karakter gosong tetap terlihat sebelum menghilang dari arena. */
+const GOSONG_VISIBLE_MS = 1500;
 
 /**
  * Rotasi karakter (sumbu y, radian) untuk setiap arah hadap. Model menghadap +z (ke arah
@@ -35,9 +50,13 @@ const FACING_ROTATION: Record<Direction, number> = {
 /**
  * Lapisan tampilan 3D: memegang renderer, scene, cahaya, dan kamera Three.js.
  *
- * Dibuat sekali dari main.ts. Pemanggil hanya berurusan dengan empat hal:
- * showMatch() saat ronde dimulai, draw() setiap frame, resize() saat jendela berubah,
- * dan start() untuk memulai loop frame. Detail Three.js tidak bocor ke luar kelas ini.
+ * Dibuat sekali dari main.ts. Pemanggil berurusan dengan: showMatch() saat ronde dimulai,
+ * applyEvents() dan draw() setiap frame, resize() saat jendela berubah, dan start() untuk
+ * memulai loop frame. Detail Three.js tidak bocor ke luar kelas ini.
+ *
+ * Dua cara tampilan mengikuti logic:
+ * - Dari state (setiap frame): posisi pemain, mercon, dan api disamakan dengan state.
+ * - Dari event (sekali jalan): kardus yang hancur dihapus saat event crateDestroyed datang.
  *
  * Kamera tetap (tidak mengikuti pemain) dan selalu memuat seluruh peta, sesuai
  * docs/design/game-design.md Bagian 4.1.
@@ -47,10 +66,22 @@ export class GameView {
   private readonly renderer: WebGLRenderer;
   private readonly scene: Scene;
   private readonly camera: PerspectiveCamera;
-  /** Group berisi peta dan karakter ronde saat ini. */
+
+  /** Peta dan karakter ronde saat ini. Di-dispose seluruhnya saat ronde diganti. */
   private matchRoot: Group | null = null;
-  /** Karakter 3D, characters[i] untuk players[i]. */
+  /**
+   * Mercon dan api. Dipisah dari matchRoot karena memakai geometri dan material bersama
+   * (effects.ts) yang tidak boleh ikut di-dispose.
+   */
+  private readonly effectsRoot = new Group();
+
   private characters: Group[] = [];
+  private crates = new Map<number, Mesh>();
+  private readonly bombs = new Map<number, BombModel>();
+  private readonly flames = new Map<number, Mesh>();
+  /** Waktu (ms) saat setiap pemain terlihat gosong, untuk menghilangkannya setelahnya. */
+  private readonly burnedAtMs = new Map<number, number>();
+
   private mapWidth = 1;
   private mapHeight = 1;
 
@@ -68,6 +99,7 @@ export class GameView {
     this.scene.background = new Color(COLORS.background);
     this.addLights();
     this.addGround();
+    this.scene.add(this.effectsRoot);
 
     this.camera = new PerspectiveCamera(FIELD_OF_VIEW_DEG, 1, 0.1, 200);
   }
@@ -82,15 +114,20 @@ export class GameView {
       this.scene.remove(this.matchRoot);
       disposeObjectTree(this.matchRoot);
     }
+    this.clearEffects();
+    this.burnedAtMs.clear();
 
-    const root = buildMap3d(state.map);
+    const map3d = buildMap3d(state.map);
+    this.crates = map3d.crates;
     this.characters = state.players.map((player) => {
       const character = buildCharacter(sampleLookForPlayer(player.id));
-      root.add(character);
+      map3d.root.add(character);
       return character;
     });
-    this.scene.add(root);
-    this.matchRoot = root;
+    this.scene.add(map3d.root);
+    this.matchRoot = map3d.root;
+    // Mercon dan api memakai koordinat petak yang sama dengan peta.
+    this.effectsRoot.position.copy(map3d.root.position);
 
     this.mapWidth = state.map.width;
     this.mapHeight = state.map.height;
@@ -98,15 +135,26 @@ export class GameView {
   }
 
   /**
+   * Menerapkan event sekali jalan dari logic. Dipanggil dari main.ts setiap frame,
+   * sebelum draw(), dengan event dari MatchRunner.drainEvents().
+   */
+  applyEvents(events: readonly GameEvent[]): void {
+    for (const event of events) {
+      if (event.type === "crateDestroyed") {
+        const index = tileIndex(this.mapWidth, event.tileX, event.tileY);
+        this.crates.get(index)?.removeFromParent();
+        this.crates.delete(index);
+      }
+      // bombPlaced, bombExploded, playerBurned: nanti untuk suara dan efek partikel.
+    }
+  }
+
+  /**
    * Menggambar satu frame.
    *
    * Dipanggil dari main.ts setiap frame, setelah MatchRunner memajukan game.
    * Input: state sebelum dan sesudah tick terakhir, alpha (0 sampai 1) untuk interpolasi,
-   * dan waktu frame untuk animasi membal.
-   *
-   * Posisi karakter = previous + (current - previous) * alpha, lalu diubah dari unit
-   * logic ke unit dunia 3D. Contoh: pemain di x 1800 (tengah petak 1) -> 1800 / 1200 -
-   * 0,5 = 1, tepat di petak 1 dalam Group peta.
+   * dan waktu frame untuk animasi.
    */
   draw(previous: GameState, current: GameState, alpha: number, timeMs: number): void {
     current.players.forEach((player, index) => {
@@ -114,9 +162,15 @@ export class GameView {
       if (character === undefined) {
         return;
       }
+      if (!player.alive) {
+        this.showBurned(player, character, timeMs);
+        return;
+      }
       const before = previous.players[index] ?? player;
       placeCharacter(character, before, player, alpha, timeMs);
     });
+    this.syncBombs(current.bombs, timeMs);
+    this.syncFlames(current.flames, timeMs);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -137,6 +191,88 @@ export class GameView {
    */
   start(onFrame: (timeMs: number) => void): void {
     this.renderer.setAnimationLoop(onFrame);
+  }
+
+  /**
+   * Menampilkan pemain gosong: saat pertama terlihat, karakter dihitamkan dan diberi
+   * rambut kribo. Setelah GOSONG_VISIBLE_MS, karakter disembunyikan.
+   */
+  private showBurned(player: PlayerState, character: Group, timeMs: number): void {
+    const burnedAt = this.burnedAtMs.get(player.id);
+    if (burnedAt === undefined) {
+      this.burnedAtMs.set(player.id, timeMs);
+      applyGosong(character);
+      character.position.set(unitsToWorld(player.x), 0, unitsToWorld(player.y));
+      character.rotation.y = FACING_ROTATION.down;
+      character.scale.setScalar(1);
+      return;
+    }
+    character.visible = timeMs - burnedAt < GOSONG_VISIBLE_MS;
+  }
+
+  /**
+   * Menyamakan mercon di tampilan dengan mercon di state: membuat yang baru, menghapus
+   * yang sudah meledak, dan menganimasikan yang ada. Mercon berdenyut makin cepat saat
+   * sumbunya hampir habis, memberi tanda bahaya ke pemain.
+   */
+  private syncBombs(bombs: readonly BombState[], timeMs: number): void {
+    const activeIds = new Set<number>();
+    for (const bomb of bombs) {
+      activeIds.add(bomb.id);
+      let model = this.bombs.get(bomb.id);
+      if (model === undefined) {
+        model = buildBomb();
+        model.group.position.set(bomb.tileX, 0, bomb.tileY);
+        this.effectsRoot.add(model.group);
+        this.bombs.set(bomb.id, model);
+      }
+      const urgency = 1 - bomb.fuseTicks / FUSE_TICKS; // 0 baru ditaruh, 1 hampir meledak
+      const pulse = Math.sin(timeMs * (0.008 + urgency * 0.03));
+      model.group.scale.setScalar(1 + pulse * (0.05 + urgency * 0.07));
+      model.spark.scale.setScalar(0.8 + Math.abs(Math.sin(timeMs * 0.05)) * 0.6);
+    }
+    for (const [id, model] of this.bombs) {
+      if (!activeIds.has(id)) {
+        model.group.removeFromParent();
+        this.bombs.delete(id);
+      }
+    }
+  }
+
+  /**
+   * Menyamakan api di tampilan dengan api di state. Api mengecil saat waktunya hampir
+   * habis dan sedikit berkedip supaya terasa hidup.
+   */
+  private syncFlames(flames: readonly FlameState[], timeMs: number): void {
+    const activeTiles = new Set<number>();
+    for (const flame of flames) {
+      const index = tileIndex(this.mapWidth, flame.tileX, flame.tileY);
+      activeTiles.add(index);
+      let mesh = this.flames.get(index);
+      if (mesh === undefined) {
+        mesh = buildFlame();
+        mesh.position.x = flame.tileX;
+        mesh.position.z = flame.tileY;
+        this.effectsRoot.add(mesh);
+        this.flames.set(index, mesh);
+      }
+      const life = flame.ticksLeft / FLAME_TICKS; // 1 baru muncul, mendekati 0 hampir padam
+      const flicker = 1 + Math.sin(timeMs * 0.04 + index) * 0.08;
+      mesh.scale.set((0.6 + life * 0.4) * flicker, life * flicker, (0.6 + life * 0.4) * flicker);
+    }
+    for (const [index, mesh] of this.flames) {
+      if (!activeTiles.has(index)) {
+        mesh.removeFromParent();
+        this.flames.delete(index);
+      }
+    }
+  }
+
+  /** Menghapus semua mercon dan api dari tampilan (tanpa dispose, lihat effectsRoot). */
+  private clearEffects(): void {
+    this.effectsRoot.clear();
+    this.bombs.clear();
+    this.flames.clear();
   }
 
   /**
@@ -192,11 +328,12 @@ export class GameView {
 }
 
 /**
- * Mengatur posisi, arah hadap, dan animasi satu karakter.
+ * Mengatur posisi, arah hadap, dan animasi satu karakter yang masih hidup.
  *
- * Saat berjalan, karakter membal cepat dan sedikit memipih setiap mendarat (squash and
- * stretch). Saat diam, karakter hanya "bernapas" pelan. Fase dibedakan per pemain supaya
- * karakter yang diam tidak bergerak serempak.
+ * Posisi = previous + (current - previous) * alpha, lalu diubah dari unit logic ke unit
+ * dunia 3D. Saat berjalan, karakter membal cepat dan sedikit memipih setiap mendarat
+ * (squash and stretch). Saat diam, karakter hanya "bernapas" pelan. Fase dibedakan per
+ * pemain supaya karakter yang diam tidak bergerak serempak.
  */
 function placeCharacter(
   character: Group,
@@ -222,6 +359,7 @@ function placeCharacter(
 /**
  * Mengubah posisi logic (unit, 1 petak = 1200, titik tengah petak n = n * 1200 + 600)
  * menjadi posisi dunia 3D di dalam Group peta (titik tengah petak n = n).
+ * Contoh: 1800 (tengah petak 1) -> 1800 / 1200 - 0,5 = 1.
  */
 function unitsToWorld(units: number): number {
   return units / TILE_UNITS - 0.5;

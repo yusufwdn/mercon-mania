@@ -1,5 +1,5 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
-import { getTile, type GameMap } from "@mercon-mania/game";
+import { getTile, tileIndex, type GameMap } from "@mercon-mania/game";
 import { COLORS } from "./palette";
 import { createBrickTexture, createCrateTexture } from "./textures";
 
@@ -15,19 +15,31 @@ const CRATE_WIDTH = 0.82;
 const CRATE_HEIGHT = 0.6;
 
 /**
+ * Hasil pembangunan peta 3D.
+ * - root: Group berisi semua petak.
+ * - crates: mesh kardus per indeks petak (y * width + x), supaya kardus yang hancur bisa
+ *   langsung dicari dan dihapus dari tampilan.
+ */
+export interface Map3d {
+  root: Group;
+  crates: Map<number, Mesh>;
+}
+
+/**
  * Membangun peta 3D dari GameMap hasil generateMap.
  *
  * Dipanggil dari: GameView.showMatch() setiap kali ronde baru dimulai.
- * Output: satu Group berisi semua petak. GameView menambahkan karakter ke Group yang
- * sama supaya ikut tergeser ke tengah dan bisa dihapus sekaligus.
+ * Output: Map3d. GameView menambahkan karakter ke Group yang sama supaya ikut tergeser
+ * ke tengah dan bisa dihapus sekaligus.
  * Koordinat: petak (x, y) di grid menjadi posisi (x, 0, y) di dunia 3D, lalu seluruh
  * peta digeser supaya titik tengahnya di (0, 0, 0). Sumbu y Three.js adalah "atas".
  *
  * Geometri dan material dibuat sekali lalu dipakai bersama semua petak sejenis, jadi
  * 315 petak tidak membuat 315 material.
  */
-export function buildMap3d(map: GameMap): Group {
+export function buildMap3d(map: GameMap): Map3d {
   const root = new Group();
+  const crates = new Map<number, Mesh>();
   root.position.set(-(map.width - 1) / 2, 0, -(map.height - 1) / 2);
 
   const floorGeometry = new BoxGeometry(1, 0.1, 1);
@@ -77,9 +89,10 @@ export function buildMap3d(map: GameMap): Group {
         crate.castShadow = true;
         crate.receiveShadow = true;
         root.add(crate);
+        crates.set(tileIndex(map.width, x, y), crate);
       }
     }
   }
 
-  return root;
+  return { root, crates };
 }
