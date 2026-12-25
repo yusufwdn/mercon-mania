@@ -5,7 +5,7 @@
   "scripts": {
     "dev": "pnpm --filter @mercon-mania/web dev",
     "build": "pnpm --filter @mercon-mania/web build",
-    "test": "pnpm --filter @mercon-mania/game test",
+    "test": "pnpm -r test",
     "test:watch": "pnpm --filter @mercon-mania/game test:watch",
     "typecheck": "pnpm -r typecheck"
   }

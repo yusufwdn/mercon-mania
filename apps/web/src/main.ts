@@ -6,6 +6,7 @@ import {
   type GameState,
   type PlayerInput,
 } from "@mercon-mania/game";
+import { AudioDirector } from "./audio/AudioDirector";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { MatchRunner } from "./match/MatchRunner";
 import { GameView } from "./render/GameView";
@@ -15,8 +16,8 @@ import { ResultOverlay } from "./ui/ResultOverlay";
 import { readLocalOptions } from "./urlOptions";
 
 // Titik masuk aplikasi web. Tugasnya hanya merangkai: membuat ronde dari seed, membaca
-// keyboard dan bot, menjalankan game loop, dan meneruskan state ke GameView, HUD, dan
-// layar hasil. Aturan game dan otak bot ada di @mercon-mania/game, detail Three.js ada
+// keyboard dan bot, menjalankan game loop, dan meneruskan state ke GameView, HUD, layar
+// hasil, dan suara. Aturan game dan otak bot ada di @mercon-mania/game, detail Three.js ada
 // di GameView.
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
@@ -34,6 +35,7 @@ const view = new GameView(requireElement("game"));
 const hud = new Hud(requireElement("hud"), requireElement("help"), options.humanCount);
 const overlay = new ResultOverlay(document.body);
 const keyboard = new KeyboardInput(window);
+const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
 const runner = new MatchRunner(startMatch(readSeedFromUrl() ?? createRandomSeed()));
 
 view.resize();
@@ -46,6 +48,7 @@ view.start((timeMs) => {
   runner.advance(timeMs, collectInputs);
   const events = runner.drainEvents();
   view.applyEvents(events);
+  audio.handleEvents(events, runner.current);
   handleRoundEnd(events, runner.current, timeMs);
 
   hud.update(runner.current);

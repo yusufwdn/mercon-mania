@@ -15,6 +15,9 @@ export class Hud {
   private readonly alive: HTMLElement;
   private readonly playerStats: HTMLElement[];
   private readonly help: HTMLElement;
+  /** Bagian bantuan yang berubah per ronde (tombol, bot, seed), tanpa keterangan suara. */
+  private helpText = "";
+  private muted = false;
 
   /**
    * Input: elemen bar HUD, elemen teks bantuan di bawah, dan jumlah pemain keyboard yang
@@ -40,7 +43,7 @@ export class Hud {
 
   /**
    * Menampilkan petunjuk tombol, jumlah dan level bot, dan seed ronde. Dipanggil saat
-   * ronde baru dimulai.
+   * ronde baru dimulai. Keterangan tombol M ditambahkan renderHelp() di belakangnya.
    */
   showHelp(seed: number, options: LocalOptions): void {
     const parts = ["P1: W A S D + Spasi"];
@@ -52,7 +55,19 @@ export class Hud {
       parts.push(`${botCount} bot ${DIFFICULTY_LABELS[options.botDifficulty]}`);
     }
     parts.push("R = peta baru", `seed ${seed}`);
-    this.help.textContent = parts.join("  |  ");
+    this.helpText = parts.join("  |  ");
+    this.renderHelp();
+  }
+
+  /** Mencatat keadaan mute dan menampilkannya di teks bantuan. Dipanggil dari AudioDirector. */
+  setMuted(muted: boolean): void {
+    this.muted = muted;
+    this.renderHelp();
+  }
+
+  private renderHelp(): void {
+    const sound = this.muted ? "M = suara (mati)" : "M = suara";
+    this.help.textContent = this.helpText === "" ? sound : `${this.helpText}  |  ${sound}`;
   }
 
   /** Menyamakan isi HUD dengan state terbaru. */
