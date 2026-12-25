@@ -27,3 +27,8 @@ export const PLAYER_COLORS: readonly number[] = [
   0x1abc9c, // toska
   0xff7eb6, // merah muda
 ];
+
+/** Warna angka Three.js (0xe74c3c) menjadi warna CSS ("#e74c3c"), untuk HUD dan layar hasil. */
+export function colorToCss(color: number): string {
+  return `#${color.toString(16).padStart(6, "0")}`;
+}

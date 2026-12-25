@@ -2,37 +2,60 @@ import {
   createMatch,
   GANG_KAMPUNG_CONFIG,
   NO_INPUT,
+  type GameEvent,
   type GameState,
   type PlayerInput,
 } from "@mercon-mania/game";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { MatchRunner } from "./match/MatchRunner";
+import { readPlayerCountFromUrl } from "./playerCount";
 import { GameView } from "./render/GameView";
 import { createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
+import { Hud } from "./ui/Hud";
+import { ResultOverlay } from "./ui/ResultOverlay";
 
 // Titik masuk aplikasi web. Tugasnya hanya merangkai: membuat ronde dari seed, membaca
-// keyboard, menjalankan game loop, dan meneruskan state ke GameView. Aturan game ada di
-// @mercon-mania/game, detail Three.js ada di GameView.
+// keyboard, menjalankan game loop, dan meneruskan state ke GameView, HUD, dan layar hasil.
+// Aturan game ada di @mercon-mania/game, detail Three.js ada di GameView.
 
-/** Semua titik muncul diisi. Pemain 1 dan 2 dikendalikan keyboard, sisanya diam dulu. */
-const PLAYER_COUNT = 8;
+/** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
+const RESULT_DELAY_MS = 1500;
 
+/** Jumlah pemain keyboard: P1 dan P2. */
+const KEYBOARD_PLAYERS = 2;
+
+/** Waktu frame saat event roundEnded diterima, null selama ronde berjalan. */
+let roundEndedAtMs: number | null = null;
+/** Diisi tombol R, dikerjakan di awal frame berikutnya. */
+let newMapRequested = false;
+
+const playerCount = readPlayerCountFromUrl();
 const view = new GameView(requireElement("game"));
-const hud = requireElement("hud");
+const hud = new Hud(requireElement("hud"), requireElement("help"), KEYBOARD_PLAYERS);
+const overlay = new ResultOverlay(document.body);
 const keyboard = new KeyboardInput(window);
 const runner = new MatchRunner(startMatch(readSeedFromUrl() ?? createRandomSeed()));
 
 view.resize();
 view.start((timeMs) => {
+  if (newMapRequested || overlay.takeContinueRequest()) {
+    newMapRequested = false;
+    runner.reset(startMatch(createRandomSeed()));
+  }
+
   runner.advance(timeMs, collectInputs);
-  view.applyEvents(runner.drainEvents());
+  const events = runner.drainEvents();
+  view.applyEvents(events);
+  handleRoundEnd(events, runner.current, timeMs);
+
+  hud.update(runner.current);
   view.draw(runner.previous, runner.current, runner.alpha, timeMs);
 });
 
 window.addEventListener("resize", () => view.resize());
 window.addEventListener("keydown", (event) => {
   if (event.code === "KeyR") {
-    runner.reset(startMatch(createRandomSeed()));
+    newMapRequested = true;
   }
 });
 
@@ -47,14 +70,36 @@ function requireElement(id: string): HTMLElement {
 
 /**
  * Membuat ronde baru dari seed, menyimpan seed ke URL, membangun tampilannya, dan
- * memperbarui HUD. Mengembalikan state awal untuk MatchRunner.
+ * mengembalikan HUD, layar hasil, dan keyboard ke keadaan awal. Mengembalikan state awal
+ * untuk MatchRunner.
+ *
+ * Saat ganti ronde, fungsi ini dipanggil di awal frame, bukan langsung dari listener
+ * keyboard. Jadi semua listener untuk tekanan tombol yang sama sudah selesai berjalan,
+ * dan clearPresses() pasti membuang Spasi atau Enter yang dipakai menutup layar hasil.
  */
 function startMatch(seed: number): GameState {
-  const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: PLAYER_COUNT }, seed);
+  const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount }, seed);
   writeSeedToUrl(seed);
   view.showMatch(state);
-  updateHud(seed);
+  hud.showHelp(seed);
+  overlay.hide();
+  keyboard.clearPresses();
+  roundEndedAtMs = null;
   return state;
+}
+
+/**
+ * Mencatat kapan ronde selesai, lalu menampilkan layar hasil setelah RESULT_DELAY_MS.
+ * Dipanggil setiap frame dengan event dari frame itu.
+ */
+function handleRoundEnd(events: readonly GameEvent[], state: GameState, timeMs: number): void {
+  if (events.some((event) => event.type === "roundEnded")) {
+    roundEndedAtMs = timeMs;
+  }
+  const delayPassed = roundEndedAtMs !== null && timeMs - roundEndedAtMs >= RESULT_DELAY_MS;
+  if (delayPassed && !overlay.isVisible && state.result !== null) {
+    overlay.show(state.result);
+  }
 }
 
 /**
@@ -62,17 +107,9 @@ function startMatch(seed: number): GameState {
  * "diam" dengan keputusan bot. Dipanggil MatchRunner tepat sebelum setiap tick.
  */
 function collectInputs(): PlayerInput[] {
-  const inputs = keyboard.getInputs();
-  while (inputs.length < PLAYER_COUNT) {
+  const inputs = keyboard.getInputs().slice(0, playerCount);
+  while (inputs.length < playerCount) {
     inputs.push(NO_INPUT);
   }
   return inputs;
-}
-
-/** Menampilkan seed dan petunjuk tombol di HUD. */
-function updateHud(seed: number): void {
-  hud.innerHTML =
-    `<b>MERCON MANIA</b>` +
-    `<span>P1: W A S D + Spasi &nbsp;|&nbsp; P2: panah + Enter &nbsp;|&nbsp; R = peta baru` +
-    ` &nbsp;|&nbsp; seed ${seed}</span>`;
 }

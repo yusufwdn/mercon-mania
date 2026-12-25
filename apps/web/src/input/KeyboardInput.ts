@@ -64,6 +64,15 @@ export class KeyboardInput {
     });
   }
 
+  /**
+   * Membuang tekanan tombol mercon yang belum terpakai. Dipanggil dari main.ts saat ronde
+   * baru dimulai: Spasi atau Enter yang ditekan untuk menutup layar hasil tidak boleh
+   * terbawa menjadi mercon di tick pertama ronde baru.
+   */
+  clearPresses(): void {
+    this.pendingBomb.fill(false);
+  }
+
   private handleKeyDown(event: KeyboardEvent): void {
     const action = findAction(event.code);
     if (action === null) {
@@ -100,7 +109,7 @@ export class KeyboardInput {
     this.heldDirections.forEach((held) => {
       held.length = 0;
     });
-    this.pendingBomb.fill(false);
+    this.clearPresses();
   }
 }
 
