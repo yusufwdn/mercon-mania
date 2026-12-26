@@ -84,7 +84,7 @@ export class Hud {
   /** Menyamakan isi HUD dengan state terbaru. */
   update(state: GameState): void {
     setText(this.timer, state.phase === "ended" ? "Selesai" : formatTimeLeft(state));
-    const aliveCount = state.players.filter((player) => player.alive).length;
+    const aliveCount = state.players.filter((player) => player.status === "alive").length;
     setText(this.alive, `Hidup ${aliveCount}/${state.players.length}`);
     this.playerStats.forEach((element, index) => {
       const player = state.players[index];
@@ -111,8 +111,11 @@ function formatTimeLeft(state: GameState): string {
  */
 function describePlayer(player: PlayerState): string {
   const label = `P${player.id + 1}`;
-  if (!player.alive) {
+  if (player.status === "burned") {
     return `${label} gosong`;
+  }
+  if (player.status === "pocong") {
+    return `${label} pocong`;
   }
   const speed = (player.speed * TICKS_PER_SECOND) / TILE_UNITS;
   return `${label}  Api ${player.bombRange}  Mercon ${player.bombCapacity}  Lari ${speed}`;

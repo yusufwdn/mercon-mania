@@ -41,7 +41,7 @@ describe("placing bombs", () => {
     const { state, events } = tick(makeState(OPEN, [{ tileX: 3, tileY: 4 }]), [PRESS_BOMB]);
     expect(state.bombs).toHaveLength(1);
     expect(state.bombs[0]).toMatchObject({ ownerId: 0, tileX: 3, tileY: 4, fuseTicks: FUSE_TICKS });
-    expect(events).toContainEqual({ type: "bombPlaced", bombId: 100, tileX: 3, tileY: 4 });
+    expect(events).toContainEqual({ type: "bombPlaced", bombId: 100, kind: "mercon", tileX: 3, tileY: 4 });
   });
 
   it("copies the player's range into the bomb", () => {
@@ -65,7 +65,7 @@ describe("placing bombs", () => {
   });
 
   it("does not let a burned player place bombs", () => {
-    const start = makeState(OPEN, [{ tileX: 3, tileY: 4, alive: false }]);
+    const start = makeState(OPEN, [{ tileX: 3, tileY: 4, status: "burned" }]);
     expect(tick(start, [PRESS_BOMB]).state.bombs).toHaveLength(0);
   });
 });
@@ -169,35 +169,35 @@ describe("burning", () => {
   it("burns a player standing in the blast", () => {
     const start = makeState(OPEN, [{ tileX: 5, tileY: 4 }], [makeBomb(1, 0, 4, 4, 1)]);
     const { state, events } = tick(start, []);
-    expect(state.players[0]?.alive).toBe(false);
+    expect(state.players[0]?.status).toBe("burned");
     expect(events).toContainEqual({ type: "playerBurned", playerId: 0 });
   });
 
   it("burns the owner too", () => {
     const start = makeState(OPEN, [{ tileX: 4, tileY: 4 }], [makeBomb(1, 0, 4, 4, 1)]);
-    expect(tick(start, []).state.players[0]?.alive).toBe(false);
+    expect(tick(start, []).state.players[0]?.status).toBe("burned");
   });
 
   it("does not burn a player outside the range", () => {
     const start = makeState(OPEN, [{ tileX: 7, tileY: 4 }], [makeBomb(1, 0, 4, 4, 1)]);
-    expect(tick(start, []).state.players[0]?.alive).toBe(true);
+    expect(tick(start, []).state.players[0]?.status).toBe("alive");
   });
 
   it("does not burn a player hiding diagonally", () => {
     const start = makeState(OPEN, [{ tileX: 5, tileY: 5 }], [makeBomb(1, 0, 4, 4, 1)]);
-    expect(tick(start, []).state.players[0]?.alive).toBe(true);
+    expect(tick(start, []).state.players[0]?.status).toBe("alive");
   });
 
   it("burns a player who walks into lingering flames", () => {
     // Pemain di (7, 4) berjalan ke kiri menuju api di (6, 4).
     let state = tick(makeState(OPEN, [{ tileX: 7, tileY: 4 }], [makeBomb(1, 0, 4, 4, 1)]), []).state;
-    expect(state.players[0]?.alive).toBe(true);
+    expect(state.players[0]?.status).toBe("alive");
     state = run(state, 10, [{ move: "left", placeBomb: false }]).state;
-    expect(state.players[0]?.alive).toBe(false);
+    expect(state.players[0]?.status).toBe("burned");
   });
 
   it("stops a burned player from moving", () => {
-    const start = makeState(OPEN, [{ tileX: 3, tileY: 4, alive: false }]);
+    const start = makeState(OPEN, [{ tileX: 3, tileY: 4, status: "burned" }]);
     const { state } = run(start, 5, [{ move: "right", placeBomb: false }]);
     expect(state.players[0]?.x).toBe(tileCenterUnits(3));
   });

@@ -27,8 +27,10 @@ import {
 import type { CharacterLook } from "../character/look";
 import { buildMap3d } from "./buildMap3d";
 import { applyGosong, buildCharacter } from "./character/buildCharacter";
+import { buildPocong } from "./character/buildPocong";
 import {
   buildBomb,
+  buildCabeRawit,
   buildFlame,
   buildPowerUp,
   type BombModel,
@@ -56,6 +58,8 @@ const FIELD_OF_VIEW_DEG = 35;
 
 /** Berapa lama karakter gosong tetap terlihat sebelum menghilang dari arena. */
 const GOSONG_VISIBLE_MS = 1500;
+/** Lama animasi pocong muncul dari tanah. */
+const POCONG_RISE_MS = 400;
 
 /**
  * Rotasi karakter (sumbu y, radian) untuk setiap arah hadap. Model menghadap +z (ke arah
@@ -100,6 +104,12 @@ export class GameView {
   private characters: Group[] = [];
   /** Cincin dan label per pemain, urut sama dengan characters. */
   private markers: Group[] = [];
+  /** Model pocong per pemain, dibuat saat pemain itu pertama kali terlihat jadi pocong. */
+  private pocongs: (Group | null)[] = [];
+  /** Baju setiap pemain ronde ini, untuk warna kulit wajah pocong. */
+  private looks: CharacterLook[] = [];
+  /** Waktu (ms) saat setiap pocong pertama kali terlihat, untuk animasi muncul. */
+  private readonly roseAtMs = new Map<number, number>();
   private crates = new Map<number, Mesh>();
   private readonly bombs = new Map<number, BombModel>();
   private readonly flames = new Map<number, Mesh>();
@@ -150,6 +160,9 @@ export class GameView {
     }
     this.clearEffects();
     this.burnedAtMs.clear();
+    this.roseAtMs.clear();
+    this.looks = appearances.map((appearance) => appearance.look);
+    this.pocongs = state.players.map(() => null);
 
     const map3d = buildMap3d(state.map);
     this.crates = map3d.crates;
@@ -209,9 +222,20 @@ export class GameView {
       if (character === undefined || marker === undefined) {
         return;
       }
-      if (!player.alive) {
+      if (player.status === "burned") {
         marker.visible = false;
         this.showBurned(player, character, timeMs);
+        return;
+      }
+      if (player.status === "pocong") {
+        character.visible = false;
+        const pocong = this.pocongFor(player, timeMs);
+        const before = previous.players[index] ?? player;
+        const roseAt = this.roseAtMs.get(player.id) ?? timeMs;
+        placePocong(pocong, before, player, alpha, timeMs, timeMs - roseAt);
+        // Penanda muncul lagi supaya pemain tetap tahu pocong mana dirinya.
+        marker.visible = true;
+        marker.position.set(pocong.position.x, 0, pocong.position.z);
         return;
       }
       if (current.phase === "ended") {
@@ -260,6 +284,22 @@ export class GameView {
   }
 
   /**
+   * Model pocong untuk pemain ini, dibuat dan dimasukkan ke Group ronde saat pertama kali
+   * dibutuhkan. Ikut dilepas bersama ronde (matchRoot).
+   */
+  private pocongFor(player: PlayerState, timeMs: number): Group {
+    const existing = this.pocongs[player.id];
+    if (existing !== null && existing !== undefined) {
+      return existing;
+    }
+    const pocong = buildPocong(this.looks[player.id]?.skin ?? 0);
+    this.matchRoot?.add(pocong);
+    this.pocongs[player.id] = pocong;
+    this.roseAtMs.set(player.id, timeMs);
+    return pocong;
+  }
+
+  /**
    * Menampilkan pemain gosong: saat pertama terlihat, karakter dihitamkan dan diberi
    * rambut kribo. Setelah GOSONG_VISIBLE_MS, karakter disembunyikan.
    */
@@ -287,7 +327,7 @@ export class GameView {
       activeIds.add(bomb.id);
       let model = this.bombs.get(bomb.id);
       if (model === undefined) {
-        model = buildBomb();
+        model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb();
         model.group.position.set(bomb.tileX, 0, bomb.tileY);
         this.effectsRoot.add(model.group);
         this.bombs.set(bomb.id, model);
@@ -456,6 +496,42 @@ function placeCharacter(
  * Animasi pemain yang masih hidup setelah ronde selesai: menghadap kamera dan melompat
  * tinggi di tempat. Untuk pemenang, dan untuk semua yang bertahan saat waktu habis.
  */
+/**
+ * Mengatur posisi dan animasi pocong.
+ *
+ * Pocong tidak berjalan, tapi melompat dengan kaki terikat: saat bergerak, badan naik
+ * turun tinggi dan cepat (setengah gelombang sinus) dan sedikit memipih saat mendarat.
+ * Saat diam, pocong bergoyang pelan ke kiri dan kanan. Selama POCONG_RISE_MS pertama,
+ * pocong membesar dari tanah (efek bangkit).
+ *
+ * Input: state pemain sebelum dan sesudah tick (untuk interpolasi), alpha, waktu frame,
+ * dan berapa ms sejak pocong pertama terlihat.
+ */
+function placePocong(
+  pocong: Group,
+  before: PlayerState,
+  after: PlayerState,
+  alpha: number,
+  timeMs: number,
+  sinceRiseMs: number,
+): void {
+  const x = before.x + (after.x - before.x) * alpha;
+  const y = before.y + (after.y - before.y) * alpha;
+  const isMoving = before.x !== after.x || before.y !== after.y;
+
+  const phase = timeMs * 0.012 + after.id * 0.7;
+  const hop = Math.abs(Math.sin(phase));
+  const height = isMoving ? hop * 0.28 : 0;
+  const squash = isMoving ? (1 - hop) ** 4 : 0;
+  const rise = Math.min(1, sinceRiseMs / POCONG_RISE_MS);
+
+  pocong.position.set(unitsToWorld(x), height - (1 - rise) * 0.6, unitsToWorld(y));
+  pocong.rotation.y = FACING_ROTATION[after.facing];
+  pocong.rotation.z = isMoving ? 0 : Math.sin(timeMs * 0.003 + after.id) * 0.06;
+  const grow = 0.3 + rise * 0.7;
+  pocong.scale.set(grow * (1 + squash * 0.12), grow * (1 - squash * 0.15), grow * (1 + squash * 0.12));
+}
+
 function celebrate(character: Group, player: PlayerState, timeMs: number): void {
   const jump = Math.abs(Math.sin(timeMs * 0.008 + player.id));
   character.position.set(unitsToWorld(player.x), jump * 0.35, unitsToWorld(player.y));

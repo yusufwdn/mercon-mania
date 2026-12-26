@@ -4,9 +4,11 @@ import { playNoise, playTone } from "./synth";
 /** Suara yang dipicu kejadian di game. */
 export type EffectSoundName =
   | "bombPlaced"
+  | "cabePlaced"
   | "explosion"
   | "crateBreak"
   | "playerBurned"
+  | "pocongRose"
   | "powerUpCollected"
   | "roundEnded";
 
@@ -90,6 +92,32 @@ function crateBreak(target: SoundTarget): void {
     });
   });
   playTone(target, { wave: "square", startHz: vary(240, 0.1), endHz: 110, durationSec: 0.07, volume: 0.15 });
+}
+
+/** Cabe rawit ditaruh pocong: "tik" kecil yang lebih tinggi dari mercon, desis pendek dan tipis. */
+function cabePlaced(target: SoundTarget): void {
+  playTone(target, { wave: "sine", startHz: vary(420, 0.05), endHz: 260, durationSec: 0.05, volume: 0.35 });
+  playNoise(target, {
+    filter: "highpass",
+    startHz: 6000,
+    endHz: 8000,
+    durationSec: 0.35,
+    volume: 0.07,
+    attackSec: 0.02,
+    delaySec: 0.03,
+  });
+}
+
+/**
+ * Pocong bangkit: "huuu" seram ala kartun. Nada sinus yang naik lalu turun pelan, dengan
+ * nada kedua sedikit fals supaya terdengar bergetar, ditambah hembusan angin.
+ */
+function pocongRose(target: SoundTarget): void {
+  const base = vary(330, 0.05);
+  playTone(target, { wave: "sine", startHz: base * 0.8, endHz: base * 1.25, durationSec: 0.35, volume: 0.22, attackSec: 0.08 });
+  playTone(target, { wave: "sine", startHz: base * 1.25, endHz: base * 0.7, durationSec: 0.6, volume: 0.22, delaySec: 0.3 });
+  playTone(target, { wave: "triangle", startHz: base * 1.27, endHz: base * 0.72, durationSec: 0.6, volume: 0.1, delaySec: 0.3 });
+  playNoise(target, { filter: "bandpass", startHz: 500, endHz: 900, durationSec: 0.9, volume: 0.12, attackSec: 0.3, q: 1.5 });
 }
 
 /** Pemain gosong: desis terbakar ditambah nada "uwaa" yang melorot, nadanya kartun. */
@@ -198,9 +226,11 @@ function distantFirecrackers(target: SoundTarget): void {
 /** Resep sintesis untuk setiap suara. SoundBank memakai ini selama belum diganti file. */
 export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   bombPlaced,
+  cabePlaced,
   explosion,
   crateBreak,
   playerBurned,
+  pocongRose,
   powerUpCollected,
   roundEnded,
   cricket,
@@ -211,9 +241,11 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
 /** Label untuk sound lab dan pesan log. */
 export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   bombPlaced: "Mercon ditaruh",
+  cabePlaced: "Cabe rawit ditaruh",
   explosion: "Ledakan",
   crateBreak: "Kardus pecah",
   playerBurned: "Pemain gosong",
+  pocongRose: "Pocong bangkit",
   powerUpCollected: "Ambil power-up",
   roundEnded: "Ronde selesai",
   cricket: "Jangkrik",

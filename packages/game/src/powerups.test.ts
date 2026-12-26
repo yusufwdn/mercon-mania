@@ -136,7 +136,7 @@ describe("collecting power-ups", () => {
   });
 
   it("is not picked up by a burned player", () => {
-    const start = makeState(CORRIDOR, [{ tileX: 3, tileY: 1, alive: false }], [], {
+    const start = makeState(CORRIDOR, [{ tileX: 3, tileY: 1, status: "burned" }], [], {
       powerUps: [{ tileX: 3, tileY: 1, kind: "range" }],
     });
     expect(tick(start, []).state.powerUps).toHaveLength(1);

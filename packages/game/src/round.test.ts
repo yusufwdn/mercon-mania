@@ -107,7 +107,7 @@ describe("after the round ends", () => {
   it("does not burn the winner, so the result stays locked", () => {
     // Mercon 2 di (6, 1) meledak dan apinya mengenai pemain 1 di (6, 2).
     const { state } = run(endedRound(), 25);
-    expect(state.players[1]?.alive).toBe(true);
+    expect(state.players[1]?.status).toBe("alive");
     expect(state.result).toEqual({ reason: "lastStanding", winnerId: 1 });
   });
 });

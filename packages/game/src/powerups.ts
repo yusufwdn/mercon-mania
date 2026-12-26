@@ -105,6 +105,7 @@ export interface CollectResult {
 
 /**
  * Pemain hidup yang titik tengahnya berada di petak power-up mengambil power-up itu.
+ * Pocong melewati power-up tanpa mengambilnya.
  *
  * Dipanggil dari: tick() di match.ts, setelah pemain yang kena api ditandai gosong.
  * Pemain diproses urut id. Kalau dua pemain berada di petak power-up yang sama, pemain
@@ -119,7 +120,7 @@ export function collectPowerUps(
   let remaining = [...powerUps];
 
   const updatedPlayers = players.map((player) => {
-    if (!player.alive) {
+    if (player.status !== "alive") {
       return player;
     }
     const tileX = unitsToTile(player.x);

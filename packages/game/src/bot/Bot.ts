@@ -8,8 +8,8 @@ import { BOT_SETTINGS, type BotDifficulty, type BotSettings } from "./difficulty
 import { countFloorNeighbors, pathTo, searchFrom, type SearchResult } from "./pathfinding";
 import { steerAlongPath } from "./steering";
 
-/** Rencana bot saat ini. */
-type Goal = "none" | "escape" | "powerUp" | "bombSpot" | "wander";
+/** Rencana bot saat ini. "hunt" hanya dipakai saat bot sudah jadi pocong. */
+type Goal = "none" | "escape" | "powerUp" | "bombSpot" | "wander" | "hunt";
 
 /** Seberapa jauh (langkah) bot mencari tempat menaruh mercon dan tujuan jalan-jalan. */
 const ROAM_SEARCH_STEPS = 12;
@@ -23,6 +23,8 @@ const STUCK_LIMIT_TICKS = 20;
 const ENEMY_NEAR_DISTANCE = 4;
 /** Batas jarak tujuan acak saat jalan-jalan. */
 const WANDER_MAX_STEPS = 6;
+/** Seberapa jauh (langkah) pocong mencari jalan ke pemain hidup. */
+const HUNT_SEARCH_STEPS = 40;
 /** Id untuk mercon khayalan saat bot menimbang "kalau aku taruh mercon di sini". */
 const IMAGINED_BOMB_ID = -1;
 
@@ -44,6 +46,9 @@ const IMAGINED_BOMB_ID = -1;
  * 4. Ada petak yang kalau dibom mengenai kardus atau musuh -> ke sana, lalu taruh mercon.
  * 5. Tidak ada apa-apa -> jalan-jalan, kadang mendekati musuh.
  * Di antara waktu berpikir, bot hanya mengikuti jalurnya (steerAlongPath).
+ *
+ * Setelah gosong, bot diam. Kalau bangkit jadi pocong, cara berpikirnya diganti
+ * decideAsPocong(): kejar pemain hidup terdekat, taruh cabe rawit kalau ada yang kena.
  */
 export class Bot {
   readonly playerId: number;
@@ -75,8 +80,11 @@ export class Bot {
     if (me === undefined) {
       throw new Error(`Bot controls player ${this.playerId}, which does not exist`);
     }
-    if (!me.alive || state.phase === "ended") {
+    if (me.status === "burned" || state.phase === "ended") {
       return NO_INPUT;
+    }
+    if (me.status === "pocong") {
+      return this.decideAsPocong(state, me);
     }
 
     const danger = this.dangerOf(state, state.bombs);
@@ -92,6 +100,54 @@ export class Bot {
       }
     }
     return { move: this.followPath(state, me, danger), placeBomb: false };
+  }
+
+  /**
+   * Input bot yang sudah jadi pocong. Pocong tidak bisa mati, jadi tidak perlu peta bahaya
+   * dan tidak perlu jalan kabur: cukup mendekati pemain hidup terdekat, lalu menaruh cabe
+   * rawit kalau ada pemain hidup di area ledakannya (dengan peluang attackChance, supaya
+   * pocong bot level mudah tidak terlalu ganas).
+   */
+  private decideAsPocong(state: GameState, me: PlayerState): PlayerInput {
+    this.trackStuck(me);
+    this.ticksUntilThink--;
+    if (this.shouldThinkNow()) {
+      this.ticksUntilThink = this.settings.thinkIntervalTicks;
+      this.stuckTicks = 0;
+      const cabe = tryPlaceBomb(me, state.bombs, IMAGINED_BOMB_ID);
+      if (cabe !== null && enemiesInBlast(state, me, cabe).length > 0 && this.rng.chance(this.settings.attackChance)) {
+        return { move: null, placeBomb: true };
+      }
+      this.setPlan("hunt", this.findHuntPath(state, me));
+    }
+    const step = steerAlongPath(me, this.path);
+    this.path = step.remaining;
+    return { move: step.direction, placeBomb: false };
+  }
+
+  /**
+   * Jalur pocong ke petak terdekat dari pemain hidup mana pun. Mercon dianggap tembok,
+   * kardus dan dinding sudah ditolak oleh searchFrom. Output: jalur, [] kalau tidak ada
+   * pemain hidup yang bisa didekati.
+   */
+  private findHuntPath(state: GameState, me: PlayerState): TilePos[] {
+    const width = state.map.width;
+    const enemies = enemiesOf(state, me);
+    if (enemies.length === 0) {
+      return [];
+    }
+    const bombTiles = tilesOfBombs(width, state.bombs);
+    const reach = searchFrom(state.map, tileOf(me), HUNT_SEARCH_STEPS, (index) => !bombTiles.has(index));
+    let best = reach.start;
+    let bestDistance = distanceToNearest(reach.start, width, enemies);
+    for (const index of reach.order) {
+      const distance = distanceToNearest(index, width, enemies);
+      if (distance < bestDistance) {
+        best = index;
+        bestDistance = distance;
+      }
+    }
+    return pathTo(reach, best);
   }
 
   /**
@@ -252,15 +308,7 @@ export class Bot {
    */
   private wantsToAttack(state: GameState, me: PlayerState): boolean {
     const bomb = imaginedBomb(me);
-    const blast = new Set(
-      computeBlastArea(state.map, bomb).flameTiles.map((tile) =>
-        tileIndex(state.map.width, tile.x, tile.y),
-      ),
-    );
-    const targets = enemiesOf(state, me).filter((enemy) => {
-      const tile = tileOf(enemy);
-      return blast.has(tileIndex(state.map.width, tile.x, tile.y));
-    });
+    const targets = enemiesInBlast(state, me, bomb);
     if (targets.length === 0) {
       return false;
     }
@@ -416,6 +464,7 @@ function imaginedBomb(player: PlayerState): BombState {
   return {
     id: IMAGINED_BOMB_ID,
     ownerId: player.id,
+    kind: "mercon",
     tileX: tile.x,
     tileY: tile.y,
     fuseTicks: FUSE_TICKS,
@@ -427,8 +476,19 @@ function tilesOfBombs(width: number, bombs: readonly BombState[]): Set<number> {
   return new Set(bombs.map((bomb) => tileIndex(width, bomb.tileX, bomb.tileY)));
 }
 
+/** Pemain hidup selain bot ini. Pocong dan pemain gosong bukan sasaran: mereka tidak bisa mati lagi. */
 function enemiesOf(state: GameState, me: PlayerState): PlayerState[] {
-  return state.players.filter((player) => player.alive && player.id !== me.id);
+  return state.players.filter((player) => player.status === "alive" && player.id !== me.id);
+}
+
+/** Musuh hidup yang berdiri di area ledakan `bomb`. */
+function enemiesInBlast(state: GameState, me: PlayerState, bomb: BombState): PlayerState[] {
+  const width = state.map.width;
+  const blast = new Set(computeBlastArea(state.map, bomb).flameTiles.map((tile) => tileIndex(width, tile.x, tile.y)));
+  return enemiesOf(state, me).filter((enemy) => {
+    const tile = tileOf(enemy);
+    return blast.has(tileIndex(width, tile.x, tile.y));
+  });
 }
 
 /** Kardus yang sudah akan hancur oleh mercon yang ada, supaya tidak dibom dua kali. */

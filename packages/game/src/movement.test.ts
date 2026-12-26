@@ -26,7 +26,9 @@ function playerAt(tileX: number, tileY: number, shiftX = 0, shiftY = 0): PlayerS
     y: tileCenterUnits(tileY) + shiftY,
     facing: "down",
     speed: SPEED,
-    alive: true,
+    status: "alive",
+    riseTicks: 0,
+    cabeCooldownTicks: 0,
     bombCapacity: 1,
     bombRange: 2,
   };

@@ -37,7 +37,7 @@ describe("Bot survival", () => {
       // Mercon milik pemain lain di petak bot, sumbu 1 detik.
       const start = makeState(OPEN, [{ tileX: 4, tileY: 2 }], [makeBomb(1, 9, 4, 2, 60)]);
       const end = runWithBots(start, [new Bot(0, difficulty, 1)], 120);
-      expect(end.players[0]?.alive).toBe(true);
+      expect(end.players[0]?.status).toBe("alive");
     });
   }
 
@@ -50,7 +50,7 @@ describe("Bot survival", () => {
     ]);
     const end = runWithBots(makeState(map, [{ tileX: 1, tileY: 1 }]), [new Bot(0, "normal", 1)], 300);
     expect(end.bombs).toHaveLength(0);
-    expect(end.players[0]?.alive).toBe(true);
+    expect(end.players[0]?.status).toBe("alive");
     expect(getTile(end.map, 2, 1)).toBe("crate");
   });
 });
@@ -66,7 +66,7 @@ describe("Bot goals", () => {
     ]);
     const end = runWithBots(makeState(map, [{ tileX: 1, tileY: 1 }]), [new Bot(0, "normal", 1)], 600);
     expect(getTile(end.map, 4, 3)).toBe("floor");
-    expect(end.players[0]?.alive).toBe(true);
+    expect(end.players[0]?.status).toBe("alive");
   });
 
   it("walks to a nearby power-up", () => {
@@ -107,18 +107,55 @@ describe("Bot determinism", () => {
 });
 
 describe("Bots in a full round", () => {
+  // Twist pocong dimatikan: test ini mengukur kemampuan bot menjaga diri dan membersihkan
+  // kardus. Pocong ikut membunuh, jadi jumlah yang selamat tidak lagi mengukur itu.
   for (const difficulty of ["easy", "normal", "hard"] as BotDifficulty[]) {
     it(`8 ${difficulty} bots clear the crates and do not all blow themselves up`, () => {
       const seed = 3;
-      const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: 8 }, seed);
+      const state = createMatch(
+        { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false } },
+        seed,
+      );
       const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
 
       const after30s = runWithBots(state, bots, 30 * 60);
-      expect(after30s.players.filter((player) => player.alive).length).toBeGreaterThanOrEqual(4);
+      expect(after30s.players.filter((player) => player.status === "alive").length).toBeGreaterThanOrEqual(4);
 
       const end = runWithBots(after30s, bots, 150 * 60);
       expect(end.phase).toBe("ended");
       expect(end.map.tiles.filter((tile) => tile === "crate")).toHaveLength(0);
     });
   }
+});
+
+describe("Bot as pocong", () => {
+  it("does nothing while burned", () => {
+    const state = makeState(OPEN, [{ tileX: 1, tileY: 1, status: "burned" }, { tileX: 7, tileY: 1 }]);
+    expect(new Bot(0, "hard", 1).decide(state)).toEqual(NO_INPUT);
+  });
+
+  it("walks toward the nearest living player", () => {
+    const state = makeState(OPEN, [
+      { tileX: 1, tileY: 1, status: "pocong" },
+      { tileX: 7, tileY: 1 },
+    ]);
+    const end = runWithBots(state, [new Bot(0, "hard", 1)], 60);
+    expect(end.players[0]?.x).toBeGreaterThan(state.players[0]?.x ?? 0);
+  });
+
+  it("drops a cabe rawit next to a living player", () => {
+    const state = makeState(OPEN, [
+      { tileX: 3, tileY: 1, status: "pocong" },
+      { tileX: 4, tileY: 1 },
+    ]);
+    const bot = new Bot(0, "hard", 1);
+    let current = state;
+    let placed = false;
+    for (let i = 0; i < 60 && !placed; i++) {
+      const result = tick(current, [bot.decide(current), NO_INPUT]);
+      placed = result.events.some((event) => event.type === "bombPlaced" && event.kind === "cabeRawit");
+      current = result.state;
+    }
+    expect(placed).toBe(true);
+  });
 });

@@ -1,4 +1,5 @@
 import { getTile, tileIndex, type GameMap, type TileKind, type TilePos } from "./map";
+import { CABE_RAWIT_RANGE } from "./pocong";
 import type { BombState, FlameState, GameEvent, PlayerState } from "./state";
 import { TICKS_PER_SECOND, unitsToTile } from "./units";
 
@@ -19,20 +20,30 @@ const BLAST_DIRECTIONS: readonly TilePos[] = [
 /**
  * Mencoba menaruh mercon untuk satu pemain di petak tempat titik tengahnya berada.
  *
- * Dipanggil dari: tick() di match.ts, untuk setiap pemain yang menekan tombol mercon.
- * Output: mercon baru, atau null kalau tidak boleh (pemain gosong, jatah mercon habis,
- * atau petak itu sudah berisi mercon).
+ * - Pemain hidup menaruh mercon biasa, selama jatah mercon aktifnya belum habis.
+ * - Pocong menaruh cabe rawit (jangkauan CABE_RAWIT_RANGE), selama jedanya sudah habis.
+ *   Jeda dipasang oleh tick() setelah cabe rawit berhasil ditaruh.
+ * - Pemain gosong tidak bisa menaruh apa pun.
+ *
+ * Dipanggil dari: tick() di match.ts untuk setiap pemain yang menekan tombol mercon, dan
+ * dari Bot untuk mengecek "bisakah aku menaruh mercon sekarang".
+ * Output: mercon baru, atau null kalau tidak boleh (aturan di atas, atau petak itu sudah
+ * berisi mercon).
  */
 export function tryPlaceBomb(
   player: PlayerState,
   bombs: readonly BombState[],
   bombId: number,
 ): BombState | null {
-  if (!player.alive) {
+  if (player.status === "burned") {
+    return null;
+  }
+  const isPocong = player.status === "pocong";
+  if (isPocong && player.cabeCooldownTicks > 0) {
     return null;
   }
   const activeBombs = bombs.filter((bomb) => bomb.ownerId === player.id).length;
-  if (activeBombs >= player.bombCapacity) {
+  if (!isPocong && activeBombs >= player.bombCapacity) {
     return null;
   }
   const tileX = unitsToTile(player.x);
@@ -41,7 +52,15 @@ export function tryPlaceBomb(
   if (occupied) {
     return null;
   }
-  return { id: bombId, ownerId: player.id, tileX, tileY, fuseTicks: FUSE_TICKS, range: player.bombRange };
+  return {
+    id: bombId,
+    ownerId: player.id,
+    kind: isPocong ? "cabeRawit" : "mercon",
+    tileX,
+    tileY,
+    fuseTicks: FUSE_TICKS,
+    range: isPocong ? CABE_RAWIT_RANGE : player.bombRange,
+  };
 }
 
 /**

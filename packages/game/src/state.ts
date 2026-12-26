@@ -8,13 +8,24 @@ import type { GameMap } from "./map";
 export type Direction = "up" | "down" | "left" | "right";
 
 /**
+ * Status pemain dalam ronde:
+ * - alive: masih bertanding.
+ * - burned: baru kena ledakan (gosong). Diam, tidak bisa apa-apa. Kalau twist pocong
+ *   menyala, bangkit jadi pocong setelah riseTicks habis; kalau tidak, tetap gosong.
+ * - pocong: sudah kalah tetapi masih ikut meramaikan. Bergerak lambat, tidak bisa mati
+ *   lagi, tidak bisa mengambil power-up, dan sesekali bisa menaruh mercon cabe rawit.
+ */
+export type PlayerStatus = "alive" | "burned" | "pocong";
+
+/**
  * Satu pemain.
  * - x, y: posisi titik tengah pemain dalam unit (1 petak = 1200). Selalu berada di garis
  *   tengah baris atau kolom (ADR-0005).
  * - facing: arah hadap terakhir, dipakai tampilan untuk memutar karakter.
  * - speed: kecepatan dalam unit per tick (80 = 4 petak/detik).
- * - alive: false setelah terkena ledakan (gosong). Pemain gosong tidak bergerak dan tidak
- *   bisa menaruh mercon.
+ * - status: lihat PlayerStatus. Hanya pemain "alive" yang dihitung saat menentukan pemenang.
+ * - riseTicks: sisa tick sampai pemain gosong bangkit jadi pocong. 0 untuk status lain.
+ * - cabeCooldownTicks: sisa jeda sebelum pocong boleh menaruh cabe rawit lagi.
  * - bombCapacity: jumlah mercon yang boleh aktif bersamaan.
  * - bombRange: jangkauan ledakan dalam petak, ke setiap arah.
  */
@@ -24,10 +35,18 @@ export interface PlayerState {
   y: number;
   facing: Direction;
   speed: number;
-  alive: boolean;
+  status: PlayerStatus;
+  riseTicks: number;
+  cabeCooldownTicks: number;
   bombCapacity: number;
   bombRange: number;
 }
+
+/**
+ * Jenis mercon: mercon biasa milik pemain hidup, atau cabe rawit milik pocong
+ * (jangkauan 1). Aturan ledakannya sama, bedanya hanya di jangkauan dan tampilan.
+ */
+export type BombKind = "mercon" | "cabeRawit";
 
 /**
  * Satu mercon yang sedang menyala.
@@ -39,6 +58,7 @@ export interface PlayerState {
 export interface BombState {
   id: number;
   ownerId: number;
+  kind: BombKind;
   tileX: number;
   tileY: number;
   fuseTicks: number;
@@ -100,6 +120,7 @@ export type RoundResult =
  *   server ke klien), supaya pemain tidak bisa mengintip isi kardus.
  * - timeLimitTicks: tick saat waktu ronde habis (180 detik = 10800 tick).
  * - phase, result: tahap ronde dan hasilnya (null selama ronde berjalan).
+ * - rules: twist yang menyala (RoundRules).
  */
 export interface GameState {
   tick: number;
@@ -113,6 +134,17 @@ export interface GameState {
   timeLimitTicks: number;
   phase: RoundPhase;
   result: RoundResult | null;
+  rules: RoundRules;
+}
+
+/**
+ * Twist yang menyala di ronde ini, dari layar pengaturan ronde (keputusan v0.3 6A).
+ * Disimpan di state supaya tick() tidak butuh parameter tambahan dan server online
+ * nanti cukup mengirim state.
+ * - pocong: pemain gosong bangkit jadi pocong.
+ */
+export interface RoundRules {
+  pocong: boolean;
 }
 
 /**
@@ -135,10 +167,11 @@ export const NO_INPUT: PlayerInput = { move: null, placeBomb: false };
  * serpihan kardus, getaran kamera) yang tidak bisa disimpulkan dari state saja.
  */
 export type GameEvent =
-  | { type: "bombPlaced"; bombId: number; tileX: number; tileY: number }
+  | { type: "bombPlaced"; bombId: number; kind: BombKind; tileX: number; tileY: number }
   | { type: "bombExploded"; bombId: number; tileX: number; tileY: number }
   | { type: "crateDestroyed"; tileX: number; tileY: number }
   | { type: "playerBurned"; playerId: number }
+  | { type: "pocongRose"; playerId: number }
   | { type: "powerUpSpawned"; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpCollected"; playerId: number; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpDestroyed"; tileX: number; tileY: number; kind: PowerUpKind }

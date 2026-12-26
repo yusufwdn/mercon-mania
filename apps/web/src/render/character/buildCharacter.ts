@@ -8,7 +8,7 @@ import { HEAD_RADIUS, HEAD_Y } from "./proportions";
  * Pembesaran model karakter. Ukuran dasar sekitar 0,9 petak terlalu kecil dilihat dari
  * kamera yang memuat seluruh peta, dan tertutup tiang setinggi 0,85 petak.
  */
-const CHARACTER_SCALE = 1.4;
+export const CHARACTER_SCALE = 1.4;
 
 /**
  * Membuat karakter bocah gaya "pion" dari bentuk-bentuk dasar Three.js, sesuai pilihan

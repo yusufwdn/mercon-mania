@@ -1,5 +1,6 @@
 import {
   BoxGeometry,
+  CapsuleGeometry,
   ConeGeometry,
   CylinderGeometry,
   Group,
@@ -75,6 +76,50 @@ export function buildBomb(): BombModel {
 
   const spark = new Mesh(sparkGeometry, sparkMaterial);
   spark.position.set(0.05, 0.57, 0);
+  model.add(spark);
+
+  group.traverse((part) => {
+    part.castShadow = true;
+  });
+  return { group, spark };
+}
+
+const chiliBodyGeometry = new CapsuleGeometry(0.07, 0.3, 4, 10);
+const chiliStemGeometry = new CylinderGeometry(0.02, 0.035, 0.08, 6);
+const chiliBodyMaterial = new MeshStandardMaterial({ color: 0xe63946, roughness: 0.35 });
+const chiliStemMaterial = new MeshStandardMaterial({ color: 0x2d6a4f, roughness: 0.8 });
+
+/**
+ * Membuat cabe rawit milik pocong: cabe merah yang tergeletak miring, tangkai hijau di
+ * pangkal, sumbu dan percikan di ujung. Bentuknya sengaja beda dari mercon (lebih kecil,
+ * tidur) supaya pemain langsung tahu jangkauannya cuma 1 petak.
+ * Dipanggil dari GameView untuk mercon berjenis "cabeRawit". Bentuk keluarannya sama
+ * dengan buildBomb(), jadi animasi berdenyutnya dipakai ulang.
+ */
+export function buildCabeRawit(): BombModel {
+  const group = new Group();
+  const model = new Group();
+  model.scale.setScalar(BOMB_SCALE);
+  group.add(model);
+
+  const chili = new Group();
+  chili.position.y = 0.08;
+  chili.rotation.z = Math.PI / 2 - 0.25;
+  model.add(chili);
+
+  const body = new Mesh(chiliBodyGeometry, chiliBodyMaterial);
+  chili.add(body);
+  const stem = new Mesh(chiliStemGeometry, chiliStemMaterial);
+  stem.position.y = 0.25;
+  chili.add(stem);
+
+  const fuse = new Mesh(fuseGeometry, fuseMaterial);
+  fuse.position.set(0.24, 0.12, 0);
+  fuse.rotation.z = -0.9;
+  model.add(fuse);
+
+  const spark = new Mesh(sparkGeometry, sparkMaterial);
+  spark.position.set(0.31, 0.17, 0);
   model.add(spark);
 
   group.traverse((part) => {

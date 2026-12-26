@@ -18,10 +18,18 @@ export {
   BASE_BOMB_RANGE,
   BASE_SPEED_TILES_PER_SECOND,
   DEFAULT_ROUND_SECONDS,
+  DEFAULT_RULES,
   createMatch,
   tick,
 } from "./match";
 export type { MatchConfig } from "./match";
+export {
+  CABE_RAWIT_COOLDOWN_TICKS,
+  CABE_RAWIT_RANGE,
+  POCONG_RISE_TICKS,
+  POCONG_SPEED_TILES_PER_SECOND,
+  isAlive,
+} from "./pocong";
 export { CORNER_TOLERANCE_UNITS } from "./movement";
 export {
   MAX_BOMB_CAPACITY,
@@ -32,6 +40,7 @@ export {
 } from "./powerups";
 export { NO_INPUT } from "./state";
 export type {
+  BombKind,
   BombState,
   Direction,
   FlameState,
@@ -39,10 +48,12 @@ export type {
   GameState,
   PlayerInput,
   PlayerState,
+  PlayerStatus,
   PowerUpKind,
   PowerUpState,
   RoundPhase,
   RoundResult,
+  RoundRules,
   TickResult,
 } from "./state";
 export {

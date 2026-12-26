@@ -65,7 +65,10 @@ function describeEvent(
   const width = state.map.width;
   switch (event.type) {
     case "bombPlaced":
-      return { sound: "bombPlaced", pan: columnToPan(event.tileX + 0.5, width) };
+      return {
+        sound: event.kind === "cabeRawit" ? "cabePlaced" : "bombPlaced",
+        pan: columnToPan(event.tileX + 0.5, width),
+      };
     case "bombExploded":
       return { sound: "explosion", pan: columnToPan(event.tileX + 0.5, width) };
     case "crateDestroyed":
@@ -74,6 +77,8 @@ function describeEvent(
       return { sound: "powerUpCollected", pan: columnToPan(event.tileX + 0.5, width) };
     case "playerBurned":
       return { sound: "playerBurned", pan: playerPan(event.playerId, state) };
+    case "pocongRose":
+      return { sound: "pocongRose", pan: playerPan(event.playerId, state) };
     case "roundEnded":
       return { sound: "roundEnded", pan: 0 };
     case "powerUpSpawned":

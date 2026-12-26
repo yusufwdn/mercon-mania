@@ -1,12 +1,15 @@
 import type { GameMap } from "../map";
-import type { BombState, GameState, PlayerInput, PlayerState } from "../state";
+import type { BombKind, BombState, GameState, PlayerInput, PlayerState, PlayerStatus } from "../state";
+import { POCONG_RISE_TICKS } from "../pocong";
 import { tileCenterUnits } from "../units";
 
 /** Posisi dan statistik pemain untuk test. Yang tidak diisi memakai nilai awal ronde. */
 export interface TestPlayer {
   tileX: number;
   tileY: number;
-  alive?: boolean;
+  status?: PlayerStatus;
+  riseTicks?: number;
+  cabeCooldownTicks?: number;
   bombCapacity?: number;
   bombRange?: number;
   speed?: number;
@@ -32,7 +35,10 @@ export function makeState(
     y: tileCenterUnits(player.tileY),
     facing: "down",
     speed: player.speed ?? 80,
-    alive: player.alive ?? true,
+    status: player.status ?? "alive",
+    // Pemain yang dibuat gosong mendapat hitung mundur penuh, supaya tidak langsung bangkit.
+    riseTicks: player.riseTicks ?? (player.status === "burned" ? POCONG_RISE_TICKS : 0),
+    cabeCooldownTicks: player.cabeCooldownTicks ?? 0,
     bombCapacity: player.bombCapacity ?? 1,
     bombRange: player.bombRange ?? 2,
   }));
@@ -48,6 +54,7 @@ export function makeState(
     timeLimitTicks: 60 * 60 * 60,
     phase: "playing",
     result: null,
+    rules: { pocong: true },
     ...overrides,
   };
 }
@@ -60,8 +67,9 @@ export function makeBomb(
   tileY: number,
   fuseTicks: number,
   range = 2,
+  kind: BombKind = "mercon",
 ): BombState {
-  return { id, ownerId, tileX, tileY, fuseTicks, range };
+  return { id, ownerId, kind, tileX, tileY, fuseTicks, range };
 }
 
 /** Input yang hanya menekan tombol mercon. */
