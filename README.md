@@ -4,9 +4,9 @@ Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.1 selesai (arena 3D, mercon, power-up, bot, suara). v0.2 sedang berjalan:
-layar judul dan kustomisasi karakter sudah jalan, berikutnya tekstur dan latar dari
-Google Flow.
+Status: v0.2 selesai (layar judul, kustomisasi karakter, kampung dan penonton di luar
+arena, jalur aset tekstur). Tekstur dan suara masih buatan kode; aset Google Flow
+menyusul di tahap seni. Berikutnya v0.3: pocong, Sandal Jepit, Barisan Bedug.
 
 ## Menjalankan
 

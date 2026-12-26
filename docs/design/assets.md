@@ -1,8 +1,12 @@
 # Mercon Mania: Daftar dan Spesifikasi Aset
 
-Status: Draft v2 (2026-12-25), tampilan 3D
+Status: Draft v3 (2026-12-26), tampilan 3D
 
-Dokumen ini adalah daftar kerja produksi aset. Aturan game ada di
+Dokumen ini adalah daftar kerja produksi aset. Gambar dan audio dari generator dibuat
+sekaligus di tahap seni (lihat roadmap di `docs/design/game-design.md` Bagian 12),
+supaya gayanya seragam. Sampai saat itu game memakai tekstur canvas dan suara sintesis
+dari kode, dan setiap aset bisa masuk kapan saja tanpa mengubah kode (ADR-0010).
+Aturan game ada di
 `docs/design/game-design.md`, alasan teknis tampilan 3D ada di
 `docs/decisions/ADR-0006-three-js-3d-rendering.md`.
 
@@ -40,21 +44,22 @@ Tampilan 3D dibangun dari dua bahan:
                       lebih gelap di game dibanding di layar generator.
 ```
 
-File mentah hasil generate disimpan di folder terpisah dan tidak ikut dimuat game.
-Lokasi folder ditentukan saat aset pertama masuk (v0.2).
+File mentah hasil generate disimpan di luar repo (misalnya
+`C:/Personal/art/mercon-mania/raw/`) dan tidak ikut dimuat game. Hasil akhir tekstur
+masuk `apps/web/src/assets/textures/`.
 
 ## 4. Tekstur arena
 
 | Aset | Variasi | Dipakai di | Versi |
 |---|---|---|---|
-| Lantai gang (paving/tanah) | 2 | Permukaan atas petak lantai | v0.2 |
-| Tembok rumah | 1 | Sisi tembok pinggir | v0.2 |
-| Atas tembok | 1 | Permukaan atas tembok pinggir | v0.2 |
-| Tiang (tembok bata/pos ronda) | 1 | Sisi dan atas tiang | v0.2 |
-| Sisi kardus | 2 | Sisi kardus | v0.2 |
-| Atas kardus (lakban) | 1 | Permukaan atas kardus | v0.2 |
-| Genteng atap | 1 | Atap rumah kampung di luar arena, diwarnai per rumah | v0.2 |
-| Latar kampung malam | 1 panorama | Layar judul dan layar kustomisasi | v0.2 |
+| Lantai gang (paving/tanah) | 2 | Permukaan atas petak lantai | Tahap seni |
+| Tembok rumah | 1 | Sisi tembok pinggir | Tahap seni |
+| Atas tembok | 1 | Permukaan atas tembok pinggir | Tahap seni |
+| Tiang (tembok bata/pos ronda) | 1 | Sisi dan atas tiang | Tahap seni |
+| Sisi kardus | 2 | Sisi kardus | Tahap seni |
+| Atas kardus (lakban) | 1 | Permukaan atas kardus | Tahap seni |
+| Genteng atap | 1 | Atap rumah kampung di luar arena, diwarnai per rumah | Tahap seni |
+| Latar kampung malam | 1 panorama | Layar judul dan layar kustomisasi | Tahap seni |
 
 Nama file yang dikenali game (daftar lengkapnya `TEXTURE_NAMES` di
 `apps/web/src/render/textureFiles.ts`), disimpan di `apps/web/src/assets/textures/`
@@ -95,8 +100,8 @@ dibutuhkan untuk motif kain.
 
 | Aset | Ukuran | Versi | Catatan |
 |---|---|---|---|
-| Motif sarung kotak-kotak | 256 x 256, tileable | v0.2 | Abu-abu, diwarnai di game sesuai pilihan pemain |
-| Motif batik | 256 x 256, tileable | v0.2 | Abu-abu, diwarnai di game |
+| Motif sarung kotak-kotak | 256 x 256, tileable | Tahap seni | Abu-abu, diwarnai di game sesuai pilihan pemain |
+| Motif batik | 256 x 256, tileable | Tahap seni | Abu-abu, diwarnai di game |
 
 Bentuk yang dibuat kode: badan, kepala, mata, rambut (5 gaya), peci hitam dan putih,
 kerudung, topi caping, kacamata, sarung diselempangkan, efek gosong (rambut kribo,
@@ -107,13 +112,13 @@ wajah hitam), pocong.
 | Aset | Jenis | Versi | Catatan |
 |---|---|---|---|
 | Mercon | Bentuk kode | v0.1 | Silinder merah dengan sumbu, membesar-mengecil berdenyut |
-| Percikan sumbu | Gambar partikel | v0.2 | Bintik api kecil |
-| Api ledakan | Gambar partikel | v0.2 | 2-3 variasi gumpalan api |
-| Asap | Gambar partikel | v0.2 | 2 variasi gumpalan asap |
-| Serpihan kardus | Gambar partikel | v0.2 | Potongan kardus kecil |
-| Ikon Bubuk Mesiu | Ikon 256 x 256 | v0.2 | Melayang dan berputar di atas petak |
-| Ikon Mercon Renteng | Ikon 256 x 256 | v0.2 | |
-| Ikon Sepatu Lebaran | Ikon 256 x 256 | v0.2 | |
+| Percikan sumbu | Gambar partikel | Tahap seni | Bintik api kecil |
+| Api ledakan | Gambar partikel | Tahap seni | 2-3 variasi gumpalan api |
+| Asap | Gambar partikel | Tahap seni | 2 variasi gumpalan asap |
+| Serpihan kardus | Gambar partikel | Tahap seni | Potongan kardus kecil |
+| Ikon Bubuk Mesiu | Ikon 256 x 256 | Tahap seni | Melayang dan berputar di atas petak |
+| Ikon Mercon Renteng | Ikon 256 x 256 | Tahap seni | |
+| Ikon Sepatu Lebaran | Ikon 256 x 256 | Tahap seni | |
 | Ikon Sandal Jepit | Ikon 256 x 256 | v0.3 | |
 | Bedug (Barisan Bedug) | Bentuk kode + tekstur kulit bedug | v0.3 | |
 | Amplop THR | Ikon 256 x 256 | v0.4 | |
@@ -124,8 +129,8 @@ Di v0.1 api dan asap boleh berupa bentuk sederhana yang digambar kode.
 
 | Aset | Versi | Catatan |
 |---|---|---|
-| Logo Mercon Mania | v0.2 | Layar judul dan HUD |
-| Ikon HUD (jam, mercon, jangkauan, kecepatan) | v0.2 | 64 x 64 px |
+| Logo Mercon Mania | Tahap seni | Layar judul dan HUD |
+| Ikon HUD (jam, mercon, jangkauan, kecepatan) | Tahap seni | 64 x 64 px |
 
 ## 8. Konvensi nama file
 
@@ -144,7 +149,7 @@ ui_logo.png
 ## 9. Audio
 
 v0.1 memakai suara sintesis dari kode (ADR-0008), belum ada file audio. Sumber file
-(pustaka CC0 atau generator efek suara) ditentukan di v0.2. Sebelum file masuk repo,
+(pustaka CC0 atau generator efek suara) ditentukan di tahap seni. Sebelum file masuk repo,
 pastikan lisensinya mengizinkan dipakai dan didistribusikan bersama game.
 
 | Suara | Nama di `SoundBank` | Versi | Sumber sekarang |
@@ -156,7 +161,7 @@ pastikan lisensinya mengizinkan dipakai dan didistribusikan bersama game.
 | Ambil power-up | `powerUpCollected` | v0.1 | Sintesis |
 | Akhir ronde (bedug) | `roundEnded` | v0.1 | Sintesis |
 | Jangkrik, bedug jauh, mercon tetangga | `cricket`, `distantBedug`, `distantFirecrackers` | v0.1 | Sintesis |
-| Musik latar ronde, musik menu | belum ada | v0.2 | belum ada |
+| Musik latar ronde, musik menu | belum ada | Tahap seni | belum ada |
 
 Mencoba file pengganti tanpa mengubah kode: buka `sound-lab.html`, bagian "Ganti dengan
 file". Format yang aman di semua browser: mp3 atau ogg, mono, 44,1 kHz, puncak sekitar

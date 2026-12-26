@@ -252,6 +252,10 @@ Sejak v0.2:
   label di atas kepala ("P1" di mode lokal, username di mode online). Warna slot sama
   dengan warna di HUD. Alasannya di `docs/decisions/ADR-0009-player-slot-markers.md`.
 - Pilihan pemain keyboard disimpan di browser. Bot memakai baju acak dari seed ronde.
+- Di luar tembok arena ada kampung: gang, rumah, lampu hias, dan penonton dengan
+  aktivitas acak (menonton, menabuh bedug, kembang api lidi, obor, mondar-mandir) yang
+  bereaksi ke ledakan dan pemain gosong. Penonton murni tampilan dan tidak memengaruhi
+  permainan.
 
 ## 7. Twist
 
@@ -317,9 +321,10 @@ online menjadi pengaturan lobby room.
 | Versi | Isi |
 |---|---|
 | v0.1 | Peta Gang Kampung, mode Bertahan Hidup, 3 power-up, bot, 1-2 pemain lokal, tekstur dan karakter contoh |
-| v0.2 | Layar kustomisasi karakter, tekstur dan latar dari Google Flow |
+| v0.2 | Layar judul, kustomisasi karakter, penanda slot, jalur aset tekstur (cadangan canvas), kampung dan penonton di luar arena |
 | v0.3 | Pocong, Sandal Jepit, Barisan Bedug, layar pengaturan ronde |
 | v0.4 | Peta Lapangan dan Pinggir Kali, bahaya arena ketiga peta, mode THR |
+| Tahap seni | Aset Google Flow sekaligus: tekstur arena, genteng, motif kain, panorama layar judul, partikel, ikon, logo, musik. Tidak terikat versi, dikerjakan paling lambat sebelum v0.5 |
 | v0.5 | Online: room, kode join, sampai 8 pemain |
 | v0.6 | Kontrol layar sentuh untuk HP, jenis mercon |
 

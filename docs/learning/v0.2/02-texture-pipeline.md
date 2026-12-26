@@ -3,7 +3,8 @@
 Hasil akhir langkah ini: gambar dari Google Flow yang ditaruh di
 `apps/web/src/assets/textures/` langsung dipakai di arena dan baju, tanpa mengubah kode.
 Tekstur yang filenya belum ada tetap memakai tekstur canvas v0.1, jadi aset bisa masuk
-satu per satu.
+satu per satu. Alasan desainnya dicatat di
+`docs/decisions/ADR-0010-texture-files-with-canvas-fallback.md`.
 
 ## Alur
 
