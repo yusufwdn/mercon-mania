@@ -31,6 +31,13 @@ describe("createMatch", () => {
     expect(() => createMatch({ ...CONFIG, playerCount: 0 }, 1)).toThrow();
     expect(() => createMatch({ ...CONFIG, playerCount: 9 }, 1)).toThrow();
   });
+
+  it("hides more power-ups in the crates when the drop chance is higher", () => {
+    const few = createMatch({ ...CONFIG, powerUpDropChance: 0.15 }, 1).hiddenPowerUps.length;
+    const many = createMatch({ ...CONFIG, powerUpDropChance: 0.45 }, 1).hiddenPowerUps.length;
+    expect(many).toBeGreaterThan(few);
+    expect(() => createMatch({ ...CONFIG, powerUpDropChance: 1.5 }, 1)).toThrow();
+  });
 });
 
 describe("tick", () => {

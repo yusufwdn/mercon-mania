@@ -30,17 +30,18 @@ export const MAX_SPEED_TILES_PER_SECOND = 7;
  * Mengundi isi setiap kardus di peta, sekali di awal ronde.
  *
  * Dipanggil dari: createMatch() di match.ts.
- * Input: peta yang baru dibuat dan Rng khusus power-up.
+ * Input: peta yang baru dibuat, Rng khusus power-up, dan peluang sebuah kardus berisi
+ * power-up (pengaturan frekuensi power-up; bawaan POWER_UP_DROP_CHANCE).
  * Output: daftar power-up tersembunyi, satu untuk setiap kardus yang kebagian.
  *
  * Kardus diperiksa urut baris demi baris, jadi seed yang sama selalu menghasilkan isi
  * kardus yang sama.
  */
-export function rollHiddenPowerUps(map: GameMap, rng: Rng): PowerUpState[] {
+export function rollHiddenPowerUps(map: GameMap, rng: Rng, dropChance = POWER_UP_DROP_CHANCE): PowerUpState[] {
   const hidden: PowerUpState[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
-      if (getTile(map, x, y) !== "crate" || !rng.chance(POWER_UP_DROP_CHANCE)) {
+      if (getTile(map, x, y) !== "crate" || !rng.chance(dropChance)) {
         continue;
       }
       hidden.push({ tileX: x, tileY: y, kind: pickWeightedKind(rng) });

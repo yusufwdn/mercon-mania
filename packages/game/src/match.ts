@@ -4,7 +4,7 @@ import { applyKicks, slideBombs } from "./kick";
 import { movePlayer } from "./movement";
 import { updateThrows } from "./throws";
 import { advancePocongTimers, burnPlayer, CABE_RAWIT_COOLDOWN_TICKS, canAct, isAlive } from "./pocong";
-import { collectPowerUps, rollHiddenPowerUps, updatePowerUps } from "./powerups";
+import { collectPowerUps, POWER_UP_DROP_CHANCE, rollHiddenPowerUps, updatePowerUps } from "./powerups";
 import { Rng } from "./rng";
 import {
   NO_INPUT,
@@ -50,12 +50,15 @@ export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true }
  * - playerCount: jumlah pemain, 1 sampai jumlah titik muncul (8).
  * - roundSeconds: durasi ronde. Tidak diisi = DEFAULT_ROUND_SECONDS.
  * - rules: twist yang menyala. Tidak diisi = DEFAULT_RULES.
+ * - powerUpDropChance: peluang kardus berisi power-up, 0 sampai 1. Tidak diisi =
+ *   POWER_UP_DROP_CHANCE (0,3).
  */
 export interface MatchConfig {
   map: MapConfig;
   playerCount: number;
   roundSeconds?: number;
   rules?: RoundRules;
+  powerUpDropChance?: number;
 }
 
 /**
@@ -75,6 +78,11 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
   const roundSeconds = config.roundSeconds ?? DEFAULT_ROUND_SECONDS;
   if (!Number.isInteger(roundSeconds) || roundSeconds < 1) {
     throw new Error(`roundSeconds must be a positive integer, got ${roundSeconds}`);
+  }
+
+  const dropChance = config.powerUpDropChance ?? POWER_UP_DROP_CHANCE;
+  if (!(dropChance >= 0 && dropChance <= 1)) {
+    throw new Error(`powerUpDropChance must be between 0 and 1, got ${dropChance}`);
   }
 
   const speed = tilesPerSecondToUnitsPerTick(BASE_SPEED_TILES_PER_SECOND);
@@ -105,7 +113,7 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     flames: [],
     nextBombId: 1,
     powerUps: [],
-    hiddenPowerUps: rollHiddenPowerUps(map, new Rng(seed ^ POWER_UP_SEED_SALT)),
+    hiddenPowerUps: rollHiddenPowerUps(map, new Rng(seed ^ POWER_UP_SEED_SALT), dropChance),
     timeLimitTicks: roundSeconds * TICKS_PER_SECOND,
     phase: "playing",
     result: null,

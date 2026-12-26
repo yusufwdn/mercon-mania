@@ -74,3 +74,12 @@ export {
   tilesPerSecondToUnitsPerTick,
   unitsToTile,
 } from "./units";
+export {
+  createSeries,
+  isDecidingRound,
+  recordRound,
+  roundWinner,
+  seriesChampion,
+  winsNeeded,
+  type SeriesState,
+} from "./series";
