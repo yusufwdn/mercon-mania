@@ -15,7 +15,7 @@ export type EffectSoundName =
   | "roundEnded";
 
 /** Suara latar suasana malam takbiran, dimainkan AmbientScheduler. */
-export type AmbientSoundName = "cricket" | "distantBedug" | "distantFirecrackers";
+export type AmbientSoundName = "cricket" | "crowdMurmur" | "crowdChatter" | "distantBedug" | "distantFirecrackers";
 
 export type SoundName = EffectSoundName | AmbientSoundName;
 
@@ -222,6 +222,49 @@ function cricket(target: SoundTarget): void {
   }
 }
 
+/**
+ * Dengung keramaian: noise di pita suara manusia (sekitar 300-700 Hz) yang naik pelan
+ * lalu turun selama 6 detik. AmbientScheduler membunyikan dua lapis ini bergantian dengan
+ * jeda sekitar 3 detik, jadi dengungnya menyambung tanpa terdengar berulang.
+ * Volumenya sengaja kecil: latar, bukan pusat perhatian.
+ */
+function crowdMurmur(target: SoundTarget): void {
+  const center = vary(480, 0.12);
+  playNoise(target, {
+    filter: "bandpass",
+    startHz: center,
+    endHz: center * 0.9,
+    durationSec: 6,
+    volume: 0.03,
+    q: 0.8,
+    attackSec: 3,
+  });
+  playNoise(target, { filter: "lowpass", startHz: 320, endHz: 260, durationSec: 6, volume: 0.02, attackSec: 3 });
+}
+
+/**
+ * Obrolan samar dari kejauhan: 6 sampai 10 potongan pendek noise berpita sempit dengan
+ * nada naik-turun, mirip suku kata orang mengobrol yang tidak jelas kata-katanya.
+ */
+function crowdChatter(target: SoundTarget): void {
+  const syllables = 6 + Math.floor(Math.random() * 5);
+  let delaySec = 0;
+  for (let i = 0; i < syllables; i++) {
+    const hz = 350 + Math.random() * 750;
+    playNoise(target, {
+      filter: "bandpass",
+      startHz: hz,
+      endHz: hz * vary(1, 0.15),
+      durationSec: 0.12 + Math.random() * 0.18,
+      volume: vary(0.018, 0.3),
+      q: 5,
+      attackSec: 0.03,
+      delaySec,
+    });
+    delaySec += 0.08 + Math.random() * 0.2;
+  }
+}
+
 /** Bedug dari masjid jauh: satu atau dua pukulan, pelan. */
 function distantBedug(target: SoundTarget): void {
   bedugHit(target, 0, 0.16);
@@ -264,6 +307,8 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   powerUpCollected,
   roundEnded,
   cricket,
+  crowdMurmur,
+  crowdChatter,
   distantBedug,
   distantFirecrackers,
 };
@@ -281,6 +326,8 @@ export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   powerUpCollected: "Ambil power-up",
   roundEnded: "Ronde selesai",
   cricket: "Jangkrik",
+  crowdMurmur: "Dengung keramaian",
+  crowdChatter: "Obrolan samar",
   distantBedug: "Bedug jauh",
   distantFirecrackers: "Mercon tetangga",
 };

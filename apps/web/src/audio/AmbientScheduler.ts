@@ -9,12 +9,17 @@ interface AmbientLayer {
 
 /**
  * Lapisan suasana malam takbiran. Dua jangkrik dengan jeda berbeda supaya tidak terdengar
- * berirama seperti metronom. Bedug dan mercon tetangga jarang, supaya tidak mengganggu
+ * berirama seperti metronom. Dua lapis dengung keramaian (masing-masing 6 detik, jeda
+ * 2,5-3,5 detik) saling tumpang tindih jadi satu dengung yang menyambung, ditambah
+ * obrolan samar sesekali. Bedug dan mercon tetangga jarang, supaya tidak mengganggu
  * suara mercon di arena.
  */
 const AMBIENT_LAYERS: readonly AmbientLayer[] = [
   { sound: "cricket", minGapSec: 0.6, maxGapSec: 1.4 },
   { sound: "cricket", minGapSec: 0.9, maxGapSec: 2.2 },
+  { sound: "crowdMurmur", minGapSec: 2.5, maxGapSec: 3.5 },
+  { sound: "crowdMurmur", minGapSec: 2.5, maxGapSec: 3.5 },
+  { sound: "crowdChatter", minGapSec: 1.2, maxGapSec: 3 },
   { sound: "distantBedug", minGapSec: 9, maxGapSec: 20 },
   { sound: "distantFirecrackers", minGapSec: 5, maxGapSec: 14 },
 ];
