@@ -6,6 +6,7 @@ export type EffectSoundName =
   | "bombPlaced"
   | "cabePlaced"
   | "bombKicked"
+  | "throwIncoming"
   | "explosion"
   | "crateBreak"
   | "playerBurned"
@@ -122,6 +123,17 @@ function bombKicked(target: SoundTarget): void {
     attackSec: 0.05,
     delaySec: 0.05,
   });
+}
+
+/**
+ * Penonton melempar mercon: siulan "siuuut" yang naik lalu turun selama mercon terbang
+ * (1 detik), ditambah desis sumbu tipis. Nadanya turun di akhir supaya terasa "jatuh".
+ */
+function throwIncoming(target: SoundTarget): void {
+  const top = vary(1500, 0.08);
+  playTone(target, { wave: "sine", startHz: top * 0.6, endHz: top, durationSec: 0.35, volume: 0.12, attackSec: 0.05 });
+  playTone(target, { wave: "sine", startHz: top, endHz: top * 0.45, durationSec: 0.6, volume: 0.12, delaySec: 0.35 });
+  playNoise(target, { filter: "highpass", startHz: 5000, endHz: 7000, durationSec: 0.9, volume: 0.04, attackSec: 0.1 });
 }
 
 /**
@@ -244,6 +256,7 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   bombPlaced,
   cabePlaced,
   bombKicked,
+  throwIncoming,
   explosion,
   crateBreak,
   playerBurned,
@@ -260,6 +273,7 @@ export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   bombPlaced: "Mercon ditaruh",
   cabePlaced: "Cabe rawit ditaruh",
   bombKicked: "Mercon ditendang",
+  throwIncoming: "Penonton melempar mercon",
   explosion: "Ledakan",
   crateBreak: "Kardus pecah",
   playerBurned: "Pemain gosong",

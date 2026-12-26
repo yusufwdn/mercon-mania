@@ -15,6 +15,8 @@ import {
   FLAME_TICKS,
   FUSE_TICKS,
   SLIDE_TICKS_PER_TILE,
+  THROW_FLIGHT_TICKS,
+  THROWN_RANGE,
   TILE_UNITS,
   tileIndex,
   type BombState,
@@ -22,6 +24,7 @@ import {
   type FlameState,
   type GameEvent,
   type GameState,
+  type IncomingThrow,
   type PlayerState,
   type PowerUpState,
 } from "@mercon-mania/game";
@@ -34,6 +37,8 @@ import {
   buildCabeRawit,
   buildFlame,
   buildPowerUp,
+  buildThrowMarker,
+  throwMarkerMaterial,
   type BombModel,
   type PowerUpModel,
 } from "./effects";
@@ -59,6 +64,19 @@ const FIELD_OF_VIEW_DEG = 35;
 
 /** Berapa lama karakter gosong tetap terlihat sebelum menghilang dari arena. */
 const GOSONG_VISIBLE_MS = 1500;
+/** Tinggi puncak lengkungan mercon lemparan penonton, dalam satuan petak. */
+const THROW_ARC_HEIGHT = 2.5;
+
+/**
+ * Satu lemparan penonton yang sedang terbang: penanda di petak tujuan, model mercon yang
+ * terbang, dan titik awalnya (tangan penonton yang melempar).
+ */
+interface ThrowModel {
+  marker: Mesh;
+  projectile: BombModel;
+  from: { x: number; y: number; z: number };
+}
+
 /** Lama animasi pocong muncul dari tanah. */
 const POCONG_RISE_MS = 400;
 
@@ -114,6 +132,8 @@ export class GameView {
   private crates = new Map<number, Mesh>();
   private readonly bombs = new Map<number, BombModel>();
   private readonly flames = new Map<number, Mesh>();
+  /** Lemparan penonton yang sedang terbang, per id lemparan. */
+  private readonly throws = new Map<number, ThrowModel>();
   /** Power-up per kunci "indeksPetak:jenis". */
   private readonly powerUps = new Map<string, PowerUpModel>();
   /** Waktu (ms) saat setiap pemain terlihat gosong, untuk menghilangkannya setelahnya. */
@@ -251,6 +271,7 @@ export class GameView {
     this.syncBombs(current.bombs, timeMs);
     this.syncFlames(current.flames, timeMs);
     this.syncPowerUps(current.powerUps, timeMs);
+    this.syncThrows(current.incomingThrows, previous.tick + alpha, timeMs);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -328,7 +349,7 @@ export class GameView {
       activeIds.add(bomb.id);
       let model = this.bombs.get(bomb.id);
       if (model === undefined) {
-        model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb();
+        model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb(bomb.range);
         this.effectsRoot.add(model.group);
         this.bombs.set(bomb.id, model);
       }
@@ -380,6 +401,53 @@ export class GameView {
    * tersembunyi (hiddenPowerUps) sengaja tidak pernah dibaca di sini. Ikon melayang naik
    * turun dan berputar pelan; fase dibedakan per petak supaya tidak bergerak serempak.
    */
+  /**
+   * Menyamakan lemparan penonton di tampilan dengan state. Lemparan baru: penonton
+   * terdekat melempar, penanda muncul di petak tujuan. Setiap frame, mercon digambar di
+   * sepanjang lengkungan dari tangan penonton ke petak tujuan, dengan kemajuan
+   * p = waktu sejak dilempar / THROW_FLIGHT_TICKS (0 baru dilempar, 1 mendarat).
+   * Tinggi = turun lurus dari tinggi tangan ke lantai + sin(pi x p) x THROW_ARC_HEIGHT.
+   *
+   * `nowTick` boleh pecahan (tick sebelumnya + alpha), supaya lengkungan mulus walau
+   * logic hanya maju 60 kali per detik.
+   */
+  private syncThrows(incoming: readonly IncomingThrow[], nowTick: number, timeMs: number): void {
+    const activeIds = new Set<number>();
+    throwMarkerMaterial.opacity = 0.45 + Math.abs(Math.sin(timeMs * 0.012)) * 0.45;
+    for (const throwing of incoming) {
+      activeIds.add(throwing.id);
+      let model = this.throws.get(throwing.id);
+      if (model === undefined) {
+        const from = this.crowd?.throwFrom(throwing.tileX, throwing.tileY, timeMs) ?? {
+          x: throwing.tileX,
+          y: 6,
+          z: throwing.tileY - 4,
+        };
+        model = { marker: buildThrowMarker(), projectile: buildBomb(THROWN_RANGE), from };
+        model.marker.position.set(throwing.tileX, model.marker.position.y, throwing.tileY);
+        this.effectsRoot.add(model.marker, model.projectile.group);
+        this.throws.set(throwing.id, model);
+      }
+      const thrownAt = throwing.landTick - THROW_FLIGHT_TICKS;
+      const p = Math.min(1, Math.max(0, (nowTick - thrownAt) / THROW_FLIGHT_TICKS));
+      const { from } = model;
+      model.projectile.group.position.set(
+        from.x + (throwing.tileX - from.x) * p,
+        from.y * (1 - p) + Math.sin(Math.PI * p) * THROW_ARC_HEIGHT,
+        from.z + (throwing.tileY - from.z) * p,
+      );
+      model.projectile.group.rotation.z = p * Math.PI * 3;
+      model.marker.scale.setScalar(0.8 + p * 0.4);
+    }
+    for (const [id, model] of this.throws) {
+      if (!activeIds.has(id)) {
+        model.marker.removeFromParent();
+        model.projectile.group.removeFromParent();
+        this.throws.delete(id);
+      }
+    }
+  }
+
   private syncPowerUps(powerUps: readonly PowerUpState[], timeMs: number): void {
     const activeKeys = new Set<string>();
     for (const powerUp of powerUps) {
@@ -407,6 +475,7 @@ export class GameView {
   /** Menghapus semua efek dari tampilan (tanpa dispose, lihat effectsRoot). */
   private clearEffects(): void {
     this.effectsRoot.clear();
+    this.throws.clear();
     this.bombs.clear();
     this.flames.clear();
     this.powerUps.clear();

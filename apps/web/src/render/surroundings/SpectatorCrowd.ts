@@ -102,6 +102,29 @@ export class SpectatorCrowd {
     }
   }
 
+  /**
+   * Penonton terdekat dari petak (tileX, tileY) melempar mercon: ia melompat kecil
+   * seperti sedang mengayun. Output: titik awal lemparan (kira-kira tangan penonton,
+   * koordinat petak), atau null kalau tidak ada penonton.
+   * Dipanggil GameView saat lemparan baru terlihat di state.
+   */
+  throwFrom(tileX: number, tileY: number, timeMs: number): { x: number; y: number; z: number } | null {
+    let nearest: Spectator | null = null;
+    let nearestDistance = Infinity;
+    for (const member of this.members) {
+      const distance = Math.hypot(member.anchor.position.x - tileX, member.anchor.position.z - tileY);
+      if (distance < nearestDistance) {
+        nearest = member;
+        nearestDistance = distance;
+      }
+    }
+    if (nearest === null) {
+      return null;
+    }
+    startReaction(nearest, 1, timeMs);
+    return { x: nearest.anchor.position.x, y: 1.1 * nearest.plan.scale, z: nearest.anchor.position.z };
+  }
+
   /** Menggerakkan semua penonton untuk satu frame. Dipanggil GameView.draw(). */
   animate(timeMs: number): void {
     for (const member of this.members) {

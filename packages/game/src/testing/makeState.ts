@@ -56,7 +56,13 @@ export function makeState(
     timeLimitTicks: 60 * 60 * 60,
     phase: "playing",
     result: null,
-    rules: { pocong: true },
+    // Lemparan penonton dimatikan di test: test yang membahasnya menyalakannya sendiri,
+    // supaya test lain dengan batas waktu pendek tidak kejatuhan mercon tak terduga.
+    rules: { pocong: true, spectatorThrows: false },
+    incomingThrows: [],
+    nextThrowTick: null,
+    throwCount: 0,
+    throwSeed: 1,
     ...overrides,
   };
 }

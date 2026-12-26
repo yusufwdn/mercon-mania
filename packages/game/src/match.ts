@@ -2,6 +2,7 @@ import { isInFlames, tryPlaceBomb, updateBombs } from "./bombs";
 import { generateMap, tileIndex, type GameMap, type MapConfig } from "./map";
 import { applyKicks, slideBombs } from "./kick";
 import { movePlayer } from "./movement";
+import { updateThrows } from "./throws";
 import { advancePocongTimers, burnPlayer, CABE_RAWIT_COOLDOWN_TICKS, canAct, isAlive } from "./pocong";
 import { collectPowerUps, rollHiddenPowerUps, updatePowerUps } from "./powerups";
 import { Rng } from "./rng";
@@ -41,7 +42,7 @@ export const DEFAULT_ROUND_SECONDS = 180;
 const POWER_UP_SEED_SALT = 0x5bd1e995;
 
 /** Twist bawaan kalau MatchConfig tidak mengisi `rules`: semua menyala. */
-export const DEFAULT_RULES: RoundRules = { pocong: true };
+export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true };
 
 /**
  * Pengaturan satu ronde.
@@ -109,6 +110,10 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     phase: "playing",
     result: null,
     rules: config.rules ?? DEFAULT_RULES,
+    incomingThrows: [],
+    nextThrowTick: null,
+    throwCount: 0,
+    throwSeed: seed,
   };
 }
 
@@ -130,6 +135,8 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
  *    hancur. Lalu power-up yang kena ledakan hancur dan isi kardus yang hancur muncul.
  * 3. Mercon baru ditaruh (pocong: cabe rawit). Sesudah langkah 2, supaya mercon baru
  *    memakai sumbu penuh.
+ *    Lalu lemparan penonton: yang sudah sampai mendarat jadi mercon, dan lemparan baru
+ *    dimulai kalau jadwalnya tiba (throws.ts).
  * 4. Pemain hidup yang berdiri di petak berapi jadi gosong. Pocong tidak bisa mati.
  * 5. Pemain yang masih hidup mengambil power-up di petaknya.
  * 6. Cek akhir ronde.
@@ -188,6 +195,10 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
     return bomb.kind === "cabeRawit" ? { ...player, cabeCooldownTicks: CABE_RAWIT_COOLDOWN_TICKS } : player;
   });
 
+  const nextTick = state.tick + 1;
+  const throws = updateThrows({ ...state, nextBombId }, bombs, nextTick);
+  events.push(...throws.events);
+
   // Langkah 4.
   const burnedPlayers = placedPlayers.map((player) => {
     if (isAlive(player) && isInFlames(player, world.flames)) {
@@ -202,7 +213,6 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
   events.push(...collected.events);
 
   // Langkah 6.
-  const nextTick = state.tick + 1;
   const result = checkRoundEnd(collected.players, nextTick, state.timeLimitTicks);
   if (result !== null) {
     events.push({ type: "roundEnded", result });
@@ -214,13 +224,17 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
       tick: nextTick,
       map: world.map,
       players: collected.players,
-      bombs,
+      bombs: throws.bombs,
       flames: world.flames,
-      nextBombId,
+      nextBombId: throws.nextBombId,
       powerUps: collected.powerUps,
       hiddenPowerUps: world.hiddenPowerUps,
       phase: result === null ? "playing" : "ended",
       result,
+      // Lemparan yang masih terbang saat ronde selesai dibatalkan.
+      incomingThrows: result === null ? throws.incomingThrows : [],
+      nextThrowTick: throws.nextThrowTick,
+      throwCount: throws.throwCount,
     },
     events,
   };

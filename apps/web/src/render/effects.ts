@@ -5,10 +5,13 @@ import {
   CylinderGeometry,
   Group,
   Mesh,
+  MeshBasicMaterial,
   MeshStandardMaterial,
+  RingGeometry,
   SphereGeometry,
 } from "three";
 import type { PowerUpKind } from "@mercon-mania/game";
+import { BOMB_TIER_STYLES, BOMB_TIERS, bombTier, type BombTier } from "./bombTiers";
 
 // Model mercon, api, dan power-up. Keduanya sering dibuat dan dihapus selama ronde, jadi geometri dan
 // materialnya dibuat sekali dan dipakai bersama oleh semua mercon dan api. Karena dipakai
@@ -23,8 +26,20 @@ const fuseGeometry = new CylinderGeometry(0.018, 0.018, 0.16, 6);
 const sparkGeometry = new SphereGeometry(0.055, 8, 6);
 const flameGeometry = new BoxGeometry(0.92, 0.4, 0.92);
 
-const bombBodyMaterial = new MeshStandardMaterial({ color: 0xd62828, roughness: 0.6 });
-const bombBandMaterial = new MeshStandardMaterial({ color: 0xf4d35e, roughness: 0.4 });
+/** Material tabung dan pita untuk setiap tingkat mercon (bombTiers.ts), dibuat sekali. */
+const tierMaterials = new Map<BombTier, { body: MeshStandardMaterial; band: MeshStandardMaterial }>(
+  BOMB_TIERS.map((tier) => {
+    const style = BOMB_TIER_STYLES[tier];
+    const band = new MeshStandardMaterial({
+      color: style.bandColor,
+      roughness: 0.4,
+      emissive: style.glowingBands ? style.bandColor : 0x000000,
+      emissiveIntensity: style.glowingBands ? 0.8 : 0,
+    });
+    return [tier, { body: new MeshStandardMaterial({ color: style.bodyColor, roughness: 0.6 }), band }];
+  }),
+);
+const bombBodyMaterial = new MeshStandardMaterial({ color: BOMB_TIER_STYLES.biasa.bodyColor, roughness: 0.6 });
 const fuseMaterial = new MeshStandardMaterial({ color: 0x3a2e25, roughness: 1 });
 const sparkMaterial = new MeshStandardMaterial({
   color: 0xfff3b0,
@@ -50,22 +65,31 @@ export interface BombModel {
 }
 
 /**
- * Membuat mercon: tabung merah dengan dua pita kuning, sumbu, dan percikan di ujungnya.
+ * Membuat mercon: tabung dengan pita, sumbu, dan percikan di ujungnya. Warna, ukuran,
+ * dan jumlah pita mengikuti tingkat mercon dari jangkauannya (bombTiers.ts): biasa merah
+ * 2 pita, kuat oranye 3 pita, dahsyat ungu 4 pita menyala.
  * Titik asal di dasar mercon. Dipanggil dari GameView setiap ada mercon baru di state.
  */
-export function buildBomb(): BombModel {
+export function buildBomb(range: number): BombModel {
+  const tier = bombTier(range);
+  const style = BOMB_TIER_STYLES[tier];
+  const materials = tierMaterials.get(tier);
+  if (materials === undefined) {
+    throw new Error(`No materials for bomb tier ${tier}`);
+  }
   const group = new Group();
   const model = new Group();
-  model.scale.setScalar(BOMB_SCALE);
+  model.scale.setScalar(BOMB_SCALE * style.scale);
   group.add(model);
 
-  const body = new Mesh(bombBodyGeometry, bombBodyMaterial);
+  const body = new Mesh(bombBodyGeometry, materials.body);
   body.position.y = 0.21;
   model.add(body);
 
-  for (const bandY of [0.1, 0.32]) {
-    const band = new Mesh(bombBandGeometry, bombBandMaterial);
-    band.position.y = bandY;
+  // Pita dibagi rata di sepanjang tabung (tinggi 0,42), dari y 0,08 sampai 0,34.
+  for (let i = 0; i < style.bands; i++) {
+    const band = new Mesh(bombBandGeometry, materials.band);
+    band.position.y = 0.08 + (0.26 * i) / Math.max(1, style.bands - 1);
     model.add(band);
   }
 
@@ -126,6 +150,29 @@ export function buildCabeRawit(): BombModel {
     part.castShadow = true;
   });
   return { group, spark };
+}
+
+const throwMarkerGeometry = new RingGeometry(0.28, 0.42, 28);
+/**
+ * Material penanda lemparan, dipakai bersama semua penanda. GameView mengubah opacity-nya
+ * setiap frame, jadi semua penanda berkedip serempak.
+ */
+export const throwMarkerMaterial = new MeshBasicMaterial({
+  color: 0xff3b3b,
+  transparent: true,
+  opacity: 0.8,
+  depthWrite: false,
+});
+
+/**
+ * Penanda petak tujuan lemparan penonton: cincin merah rata di lantai. Dipanggil GameView
+ * untuk setiap lemparan yang sedang terbang.
+ */
+export function buildThrowMarker(): Mesh {
+  const marker = new Mesh(throwMarkerGeometry, throwMarkerMaterial);
+  marker.rotation.x = -Math.PI / 2;
+  marker.position.y = 0.06;
+  return marker;
 }
 
 /**

@@ -98,13 +98,13 @@ describe("Bot goals", () => {
 describe("Bot survival", () => {
   // Rata-rata 4 seed, bukan satu seed: jumlah yang selamat di satu ronde sangat bergantung
   // pada isi kardus dan posisi awal, jadi satu seed bisa kebetulan buruk walau bot-nya
-  // tidak berubah. Twist pocong dimatikan (lihat "Bots in a full round").
+  // tidak berubah. Twist dimatikan (lihat "Bots in a full round").
   for (const difficulty of ["easy", "normal", "hard"] as BotDifficulty[]) {
     it(`8 ${difficulty} bots keep on average at least 4 alive after 30 seconds`, () => {
       const seeds = [1, 2, 3, 4];
       const survivors = seeds.map((seed) => {
         const state = createMatch(
-          { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false } },
+          { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false } },
           seed,
         );
         const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
@@ -129,13 +129,14 @@ describe("Bot determinism", () => {
 });
 
 describe("Bots in a full round", () => {
-  // Twist pocong dimatikan: test ini mengukur kemampuan bot menjaga diri dan membersihkan
-  // kardus. Pocong ikut membunuh, jadi jumlah yang selamat tidak lagi mengukur itu.
+  // Twist pocong dan lemparan penonton dimatikan: test ini mengukur kemampuan bot menjaga
+  // diri dan membersihkan kardus. Kedua twist ikut membunuh, jadi hasilnya tidak lagi
+  // mengukur itu.
   for (const difficulty of ["easy", "normal", "hard"] as BotDifficulty[]) {
     it(`8 ${difficulty} bots clear the crates before the round ends`, () => {
       const seed = 3;
       const state = createMatch(
-        { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false } },
+        { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false } },
         seed,
       );
       const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));

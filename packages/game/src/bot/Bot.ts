@@ -1,5 +1,6 @@
 import { computeBlastArea, FUSE_TICKS, tryPlaceBomb } from "../bombs";
 import { predictBlastTile } from "../kick";
+import { SPECTATOR_OWNER_ID, THROWN_FUSE_TICKS, THROWN_RANGE } from "../throws";
 import { tileIndex, type TilePos } from "../map";
 import { Rng } from "../rng";
 import { NO_INPUT, type BombState, type GameState, type PlayerInput, type PlayerState } from "../state";
@@ -241,10 +242,25 @@ export class Bot {
    * Peta bahaya dari daftar mercon (bisa termasuk mercon khayalan). Mercon yang sedang
    * meluncur dihitung di petak tempat ia diperkirakan meledak (predictBlastTile), bukan
    * di petaknya sekarang, supaya bot tidak kabur ke arah luncuran mercon.
+   *
+   * Lemparan penonton yang masih terbang ikut dihitung sebagai mercon di petak tujuannya,
+   * dengan sumbu = sisa waktu terbang + sumbu mercon lemparan. Jadi bot sudah menyingkir
+   * begitu petaknya ditandai, tidak menunggu mercon mendarat.
    */
   private dangerOf(state: GameState, bombs: readonly BombState[]): DangerMap {
     const blockers = { bombs, players: state.players, powerUps: state.powerUps };
-    const predicted = bombs.map((bomb) => {
+    const incoming = state.incomingThrows.map((throwing): BombState => ({
+      id: IMAGINED_BOMB_ID,
+      ownerId: SPECTATOR_OWNER_ID,
+      kind: "mercon",
+      tileX: throwing.tileX,
+      tileY: throwing.tileY,
+      fuseTicks: throwing.landTick - state.tick + THROWN_FUSE_TICKS,
+      range: THROWN_RANGE,
+      slide: null,
+      slideTicks: 0,
+    }));
+    const predicted = [...bombs, ...incoming].map((bomb) => {
       if (bomb.slide === null) {
         return bomb;
       }

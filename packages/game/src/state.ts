@@ -130,6 +130,8 @@ export type RoundResult =
  * - timeLimitTicks: tick saat waktu ronde habis (180 detik = 10800 tick).
  * - phase, result: tahap ronde dan hasilnya (null selama ronde berjalan).
  * - rules: twist yang menyala (RoundRules).
+ * - incomingThrows, nextThrowTick, throwCount, throwSeed: lemparan penonton (throws.ts).
+ *   nextThrowTick null berarti lemparan pertama belum terjadi.
  */
 export interface GameState {
   tick: number;
@@ -144,6 +146,21 @@ export interface GameState {
   phase: RoundPhase;
   result: RoundResult | null;
   rules: RoundRules;
+  incomingThrows: IncomingThrow[];
+  nextThrowTick: number | null;
+  throwCount: number;
+  throwSeed: number;
+}
+
+/**
+ * Mercon lemparan penonton yang sedang terbang ke petak (tileX, tileY), mendarat di tick
+ * landTick. Tampilan menandai petaknya selama mercon terbang.
+ */
+export interface IncomingThrow {
+  id: number;
+  tileX: number;
+  tileY: number;
+  landTick: number;
 }
 
 /**
@@ -151,9 +168,11 @@ export interface GameState {
  * Disimpan di state supaya tick() tidak butuh parameter tambahan dan server online
  * nanti cukup mengirim state.
  * - pocong: pemain gosong bangkit jadi pocong.
+ * - spectatorThrows: penonton melempar mercon di menit terakhir (throws.ts).
  */
 export interface RoundRules {
   pocong: boolean;
+  spectatorThrows: boolean;
 }
 
 /**
@@ -182,6 +201,7 @@ export type GameEvent =
   | { type: "bombKicked"; bombId: number; playerId: number; direction: Direction }
   | { type: "playerBurned"; playerId: number }
   | { type: "pocongRose"; playerId: number }
+  | { type: "throwIncoming"; throwId: number; tileX: number; tileY: number }
   | { type: "powerUpSpawned"; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpCollected"; playerId: number; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpDestroyed"; tileX: number; tileY: number; kind: PowerUpKind }

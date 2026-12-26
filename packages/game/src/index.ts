@@ -33,6 +33,13 @@ export {
 export { CORNER_TOLERANCE_UNITS } from "./movement";
 export { SLIDE_TICKS_PER_TILE } from "./kick";
 export {
+  SPECTATOR_OWNER_ID,
+  THROW_FLIGHT_TICKS,
+  THROW_START_TICKS_BEFORE_END,
+  THROWN_FUSE_TICKS,
+  THROWN_RANGE,
+} from "./throws";
+export {
   MAX_BOMB_CAPACITY,
   MAX_BOMB_RANGE,
   MAX_SPEED_TILES_PER_SECOND,
@@ -44,6 +51,7 @@ export { NO_INPUT } from "./state";
 export type {
   BombKind,
   BombState,
+  IncomingThrow,
   Direction,
   FlameState,
   GameEvent,

@@ -189,7 +189,10 @@ function describeOptions(): string {
  * Bot memakai seed ronde, jadi membuka ulang ?seed= yang sama memberi bot yang sama.
  */
 function startMatch(seed: number, humans: number): GameState {
-  const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: options.playerCount }, seed);
+  const state = createMatch(
+    { map: GANG_KAMPUNG_CONFIG, playerCount: options.playerCount, roundSeconds: options.roundSeconds },
+    seed,
+  );
   matchHumans = Math.min(humans, state.players.length);
   bots = state.players
     .filter((player) => player.id >= matchHumans)

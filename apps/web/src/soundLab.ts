@@ -11,6 +11,7 @@ const EFFECT_SOUNDS: readonly EffectSoundName[] = [
   "bombPlaced",
   "cabePlaced",
   "bombKicked",
+  "throwIncoming",
   "explosion",
   "crateBreak",
   "playerBurned",
