@@ -48,6 +48,7 @@ import { buildPlayerMarker } from "./playerMarker";
 import { buildSurroundings, type Surroundings } from "./surroundings/buildSurroundings";
 import { SpectatorCrowd } from "./surroundings/SpectatorCrowd";
 import { planSurroundings, streetRect } from "./surroundings/surroundingsPlan";
+import { buildThemedSurroundings } from "./surroundings/buildThemedSurroundings";
 
 /**
  * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
@@ -299,9 +300,18 @@ export class GameView {
    * koordinat petak, sama seperti isi peta, jadi tidak perlu digeser lagi.
    */
   private addSurroundings(mapRoot: Group, state: GameState, roundSeed: number): void {
-    const plan = planSurroundings(state.map.width, state.map.height, roundSeed);
-    this.surroundings = buildSurroundings(plan, streetRect(state.map.width, state.map.height));
-    this.crowd = new SpectatorCrowd(plan.spectators);
+    const { width, height, id } = state.map;
+    const plan = planSurroundings(width, height, roundSeed);
+    const street = streetRect(width, height);
+    // Setiap peta punya lingkungan sendiri (keputusan v0.4 8B). Gang Kampung: rumah.
+    this.surroundings =
+      id === "gangKampung"
+        ? buildSurroundings(plan, street)
+        : buildThemedSurroundings(id, plan, street, height, roundSeed);
+    // Di Pinggir Kali, gang selatan jadi kali, jadi penonton sisi selatan tidak dipakai.
+    const spectators =
+      id === "pinggirKali" ? plan.spectators.filter((spectator) => spectator.side !== "south") : plan.spectators;
+    this.crowd = new SpectatorCrowd(spectators);
     mapRoot.add(this.surroundings.root, this.crowd.root);
   }
 

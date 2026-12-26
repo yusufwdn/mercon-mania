@@ -5,11 +5,14 @@ import {
   DIFFICULTY_LABELS,
   formatDuration,
   HUMAN_COUNT_CHOICES,
+  MAP_CHOICES,
+  mapChoiceLabel,
   PLAYER_COUNT_CHOICES,
   POWER_UP_CHOICES,
   ROUND_SECONDS_CHOICES,
   TOTAL_ROUNDS_CHOICES,
   withValidHumanCount,
+  type MapChoice,
   type PowerUpFrequency,
   type RoundSettings,
 } from "../settings/roundSettings";
@@ -23,8 +26,7 @@ interface Choice<T> {
 
 /**
  * Layar Atur ronde: satu baris per pengaturan, setiap baris berisi tombol-tombol pilihan.
- * Peta dan mode tampil tapi terkunci, karena baru ada satu peta dan satu mode (v0.4
- * menambah pilihan).
+ * Mode tampil tapi terkunci sampai mode THR selesai.
  *
  * Dibuat sekali dari main.ts. Setiap perubahan langsung disimpan ke localStorage, seperti
  * layar Ganti baju. Esc atau tombol Selesai mencatat permintaan kembali
@@ -111,8 +113,13 @@ export class SettingsScreen {
       { text: "Mati", value: false },
     ];
     this.rows.replaceChildren(
-      lockedRow("Peta", "Gang Kampung", "peta lain menyusul di v0.4"),
-      lockedRow("Mode", "Bertahan Hidup", "mode THR menyusul di v0.4"),
+      this.choiceRow<MapChoice>(
+        "Peta",
+        MAP_CHOICES.map((choice) => ({ text: mapChoiceLabel(choice), value: choice })),
+        s.map,
+        (map) => ({ ...s, map }),
+      ),
+      lockedRow("Mode", "Bertahan Hidup", "mode THR menyusul di langkah berikutnya"),
       this.choiceRow<number>(
         "Pemain keyboard",
         HUMAN_COUNT_CHOICES.map((count) => ({ text: count === 1 ? "1 (WASD)" : "2 (+ panah)", value: count })),

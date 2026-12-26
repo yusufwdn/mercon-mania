@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_SETTINGS, describeSettings, formatDuration, matchConfigFor, parseSettings } from "./roundSettings";
+import {
+  DEFAULT_SETTINGS,
+  describeSettings,
+  formatDuration,
+  mapForRound,
+  matchConfigFor,
+  parseSettings,
+} from "./roundSettings";
 import { applyUrlOverrides } from "./urlOverrides";
 
 describe("parseSettings", () => {
@@ -29,9 +36,10 @@ describe("parseSettings", () => {
 
 describe("applyUrlOverrides", () => {
   it("overrides only the values given in the URL", () => {
-    const settings = applyUrlOverrides(DEFAULT_SETTINGS, "?players=4&bots=susah&time=70&rounds=1");
+    const settings = applyUrlOverrides(DEFAULT_SETTINGS, "?players=4&bots=susah&time=70&rounds=1&map=kali");
     expect(settings).toEqual({
       ...DEFAULT_SETTINGS,
+      map: "pinggirKali",
       playerCount: 4,
       botDifficulty: "hard",
       roundSeconds: 70,
@@ -46,17 +54,31 @@ describe("applyUrlOverrides", () => {
 
 describe("matchConfigFor", () => {
   it("turns the settings into the round config", () => {
-    const config = matchConfigFor({ ...DEFAULT_SETTINGS, powerUps: "banyak", pocong: false });
+    const config = matchConfigFor({ ...DEFAULT_SETTINGS, powerUps: "banyak", pocong: false }, 1);
     expect(config.rules).toEqual({ pocong: false, spectatorThrows: true });
     expect(config.powerUpDropChance).toBe(0.45);
     expect(config.roundSeconds).toBe(180);
   });
 });
 
+describe("mapForRound", () => {
+  it("uses the chosen map, or picks one from the seed when random", () => {
+    expect(mapForRound("lapangan", 123).id).toBe("lapangan");
+    expect(mapForRound("acak", 7).id).toBe(mapForRound("acak", 7).id);
+    const picked = new Set([0, 1, 2, 3, 4, 5].map((seed) => mapForRound("acak", seed).id));
+    expect(picked).toEqual(new Set(["gangKampung", "lapangan", "pinggirKali"]));
+  });
+
+  it("keeps a saved map choice and drops an unknown one", () => {
+    expect(parseSettings({ map: "pinggirKali" }).map).toBe("pinggirKali");
+    expect(parseSettings({ map: "pasar" }).map).toBe(DEFAULT_SETTINGS.map);
+  });
+});
+
 describe("describeSettings", () => {
   it("summarizes the players, rounds, and twists", () => {
     expect(describeSettings(DEFAULT_SETTINGS)).toBe(
-      "1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  pocong + lemparan penonton",
+      "peta acak  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  pocong + lemparan penonton",
     );
     expect(formatDuration(70)).toBe("1:10");
   });

@@ -1,5 +1,20 @@
 import type { BotDifficulty } from "@mercon-mania/game";
-import { DIFFICULTY_LABELS, MAX_HUMANS, MAX_PLAYERS, withValidHumanCount, type RoundSettings } from "./roundSettings";
+import {
+  DIFFICULTY_LABELS,
+  MAX_HUMANS,
+  MAX_PLAYERS,
+  withValidHumanCount,
+  type MapChoice,
+  type RoundSettings,
+} from "./roundSettings";
+
+/** Nama peta pendek di URL -> pilihan peta di kode. */
+const MAP_NAMES: Readonly<Record<string, MapChoice>> = {
+  gang: "gangKampung",
+  lapangan: "lapangan",
+  kali: "pinggirKali",
+  acak: "acak",
+};
 
 // Penimpa pengaturan dari URL, untuk dev dan uji cepat tanpa membuka layar Atur ronde:
 //   ?players=8   jumlah pemain total, 1 sampai 8
@@ -8,6 +23,7 @@ import { DIFFICULTY_LABELS, MAX_HUMANS, MAX_PLAYERS, withValidHumanCount, type R
 //   ?time=70     durasi ronde dalam detik, 10 sampai 600. Berguna untuk langsung
 //                mencoba menit terakhir (lemparan penonton).
 //   ?rounds=1    jumlah ronde, 1 sampai 9
+//   ?map=kali    peta: gang, lapangan, kali, acak
 // Nilai dari URL tidak disimpan. Setelah layar Atur ronde ditutup, yang dipakai adalah
 // pengaturan dari layar itu.
 
@@ -24,6 +40,7 @@ export function applyUrlOverrides(settings: RoundSettings, search: string): Roun
     botDifficulty: readDifficulty(params) ?? settings.botDifficulty,
     roundSeconds: readInteger(params, "time", 10, 600) ?? settings.roundSeconds,
     totalRounds: readInteger(params, "rounds", 1, 9) ?? settings.totalRounds,
+    map: readMap(params) ?? settings.map,
   });
 }
 
@@ -39,6 +56,20 @@ function readInteger(params: URLSearchParams, name: string, min: number, max: nu
     return null;
   }
   return value;
+}
+
+/** Pilihan peta dari nama pendeknya di URL, atau null. */
+function readMap(params: URLSearchParams): MapChoice | null {
+  const raw = params.get("map");
+  if (raw === null) {
+    return null;
+  }
+  const choice = MAP_NAMES[raw];
+  if (choice === undefined) {
+    console.warn(`Ignoring invalid ?map= in URL: "${raw}"`);
+    return null;
+  }
+  return choice;
 }
 
 /** Level bot dari nama Indonesianya di URL, atau null. */

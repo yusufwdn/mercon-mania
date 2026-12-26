@@ -47,15 +47,17 @@ export interface Surroundings {
  * Menggambar kampung di luar arena dari rencana planSurroundings(): lantai gang, rumah
  * beratap genteng dengan jendela menyala, dan tali lampu hias.
  *
- * Dipanggil GameView.showMatch(). Group hasilnya dimasukkan ke Group peta, jadi ikut
- * dilepas dari memori saat ronde diganti.
+ * `streetColor` mengganti warna lantai gang (Lapangan dan Pinggir Kali memakai tanah).
+ *
+ * Dipanggil GameView.showMatch() dan buildThemedSurroundings(). Group hasilnya
+ * dimasukkan ke Group peta, jadi ikut dilepas dari memori saat ronde diganti.
  *
  * Rumah dan lampu tidak menjatuhkan bayangan: area bayangan lampu utama hanya menutupi
  * arena, dan ratusan benda tambahan di pass bayangan hanya memberatkan GPU.
  */
-export function buildSurroundings(plan: SurroundingsPlan, street: Rect): Surroundings {
+export function buildSurroundings(plan: SurroundingsPlan, street: Rect, streetColor = STREET_COLOR): Surroundings {
   const root = new Group();
-  root.add(buildStreetGround(street));
+  root.add(buildStreetGround(street, streetColor));
 
   const materials = createHouseMaterials();
   for (const house of plan.houses) {
@@ -84,12 +86,12 @@ export function buildSurroundings(plan: SurroundingsPlan, street: Rect): Surroun
 }
 
 /** Lantai gang di antara tembok arena dan rumah. Ditaruh sedikit di bawah lantai arena. */
-function buildStreetGround(street: Rect): Mesh {
+function buildStreetGround(street: Rect, color: number): Mesh {
   const width = street.maxX - street.minX;
   const depth = street.maxZ - street.minZ;
   const ground = new Mesh(
     new PlaneGeometry(width, depth),
-    new MeshStandardMaterial({ color: STREET_COLOR, roughness: 1 }),
+    new MeshStandardMaterial({ color, roughness: 1 }),
   );
   ground.rotation.x = -Math.PI / 2;
   ground.position.set(street.minX + width / 2, -0.105, street.minZ + depth / 2);

@@ -2,6 +2,7 @@ import {
   Bot,
   createMatch,
   createSeries,
+  mapConfigById,
   recordRound,
   seriesChampion,
   type GameEvent,
@@ -222,7 +223,8 @@ function showPlaying(seed: number): void {
   mode = "playing";
   title.hide();
   hud.setVisible(true);
-  hud.startRound(seed, settings, series === null ? "" : roundLabel(series));
+  const mapName = mapConfigById(runner.current.map.id).name;
+  hud.startRound(seed, settings, series === null ? mapName : `${roundLabel(series)}  |  ${mapName}`);
   writeSeedToUrl(seed);
 }
 
@@ -234,7 +236,7 @@ function showPlaying(seed: number): void {
  * Bot memakai seed ronde, jadi membuka ulang ?seed= yang sama memberi bot yang sama.
  */
 function startMatch(seed: number, humans: number): GameState {
-  const state = createMatch(matchConfigFor(settings), seed);
+  const state = createMatch(matchConfigFor(settings, seed), seed);
   matchHumans = Math.min(humans, state.players.length);
   bots = state.players
     .filter((player) => player.id >= matchHumans)

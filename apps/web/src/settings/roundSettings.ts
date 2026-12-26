@@ -1,4 +1,4 @@
-import { GANG_KAMPUNG_CONFIG, type BotDifficulty, type MatchConfig } from "@mercon-mania/game";
+import { MAP_CONFIGS, mapConfigById, type BotDifficulty, type MapConfig, type MapId, type MatchConfig } from "@mercon-mania/game";
 
 // Pengaturan ronde lokal (docs/design/game-design.md Bagian 10): diatur di layar Atur
 // ronde, disimpan di browser (settingsStorage.ts), dan bisa ditimpa lewat URL untuk dev
@@ -7,8 +7,12 @@ import { GANG_KAMPUNG_CONFIG, type BotDifficulty, type MatchConfig } from "@merc
 /** Frekuensi power-up: seberapa sering kardus berisi power-up. */
 export type PowerUpFrequency = "sedikit" | "normal" | "banyak";
 
+/** Pilihan peta: satu peta tertentu, atau "acak" (peta diundi dari seed setiap ronde). */
+export type MapChoice = MapId | "acak";
+
 /**
  * Semua pengaturan ronde lokal.
+ * - map: peta yang dimainkan, atau "acak" setiap ronde.
  * - humanCount: pemain keyboard, 1 atau 2. Selalu di slot depan (P1, P2).
  * - playerCount: jumlah pemain total; slot setelah pemain keyboard diisi bot.
  * - botDifficulty: level semua bot.
@@ -18,6 +22,7 @@ export type PowerUpFrequency = "sedikit" | "normal" | "banyak";
  * - pocong, spectatorThrows: twist yang menyala.
  */
 export interface RoundSettings {
+  map: MapChoice;
   humanCount: number;
   playerCount: number;
   botDifficulty: BotDifficulty;
@@ -29,6 +34,7 @@ export interface RoundSettings {
 }
 
 export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
+  map: "acak",
   humanCount: 1,
   playerCount: 8,
   botDifficulty: "normal",
@@ -40,6 +46,7 @@ export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
 };
 
 /** Pilihan yang tampil di layar Atur ronde. URL boleh memakai nilai di luar daftar ini. */
+export const MAP_CHOICES: readonly MapChoice[] = [...MAP_CONFIGS.map((config) => config.id), "acak"];
 export const HUMAN_COUNT_CHOICES = [1, 2] as const;
 export const PLAYER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
 export const DIFFICULTY_CHOICES: readonly BotDifficulty[] = ["easy", "normal", "hard"];
@@ -77,6 +84,7 @@ export const POWER_UP_CHANCES: Readonly<Record<PowerUpFrequency, number>> = {
 export function parseSettings(raw: unknown): RoundSettings {
   const data = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   const settings: RoundSettings = {
+    map: pickFrom(data.map, MAP_CHOICES, DEFAULT_SETTINGS.map),
     humanCount: pickFrom(data.humanCount, HUMAN_COUNT_CHOICES, DEFAULT_SETTINGS.humanCount),
     playerCount: pickFrom(data.playerCount, PLAYER_COUNT_CHOICES, DEFAULT_SETTINGS.playerCount),
     botDifficulty: pickFrom(data.botDifficulty, DIFFICULTY_CHOICES, DEFAULT_SETTINGS.botDifficulty),
@@ -99,12 +107,33 @@ export function withValidHumanCount(settings: RoundSettings): RoundSettings {
 }
 
 /**
- * Konfigurasi ronde untuk createMatch() dari pengaturan. Dipanggil main.ts setiap ronde
- * dibuat, termasuk ronde bot di belakang menu.
+ * Peta untuk satu ronde. Pilihan "acak" diundi dari seed ronde, jadi membuka ulang
+ * ?seed= yang sama memberi peta yang sama.
+ * Contoh dengan 3 peta: seed 7 -> 7 % 3 = 1 -> peta kedua (Lapangan).
  */
-export function matchConfigFor(settings: RoundSettings): MatchConfig {
+export function mapForRound(choice: MapChoice, seed: number): MapConfig {
+  if (choice !== "acak") {
+    return mapConfigById(choice);
+  }
+  const config = MAP_CONFIGS[Math.abs(Math.trunc(seed)) % MAP_CONFIGS.length];
+  if (config === undefined) {
+    throw new Error("No maps are available");
+  }
+  return config;
+}
+
+/** Nama pilihan peta untuk ditampilkan: nama peta, atau "Acak". */
+export function mapChoiceLabel(choice: MapChoice): string {
+  return choice === "acak" ? "Acak tiap ronde" : mapConfigById(choice).name;
+}
+
+/**
+ * Konfigurasi ronde untuk createMatch() dari pengaturan dan seed ronde. Dipanggil main.ts
+ * setiap ronde dibuat, termasuk ronde bot di belakang menu.
+ */
+export function matchConfigFor(settings: RoundSettings, seed: number): MatchConfig {
   return {
-    map: GANG_KAMPUNG_CONFIG,
+    map: mapForRound(settings.map, seed),
     playerCount: settings.playerCount,
     roundSeconds: settings.roundSeconds,
     rules: { pocong: settings.pocong, spectatorThrows: settings.spectatorThrows },
@@ -121,7 +150,9 @@ export function describeSettings(settings: RoundSettings): string {
   const twists = [settings.pocong ? "pocong" : "", settings.spectatorThrows ? "lemparan penonton" : ""]
     .filter((name) => name !== "")
     .join(" + ");
+  const map = settings.map === "acak" ? "peta acak" : mapConfigById(settings.map).name;
   return [
+    map,
     `${settings.humanCount} pemain${opponents}`,
     `${settings.totalRounds} ronde x ${formatDuration(settings.roundSeconds)}`,
     twists === "" ? "tanpa twist" : twists,
