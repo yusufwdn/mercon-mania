@@ -1,6 +1,6 @@
 # Mercon Mania: Game Design Document
 
-Status: Draft v2 (2026-12-25), tampilan 3D
+Status: Draft v3 (2026-12-26), tampilan 3D, twist v0.3
 
 Dokumen ini adalah sumber kebenaran untuk aturan dan konten game. Keputusan teknis
 (stack, arsitektur) dicatat terpisah di `docs/decisions/`. Daftar aset yang harus
@@ -49,18 +49,22 @@ arah itu mengembalikan ke arah sebelumnya yang masih ditahan.
 Tendang mercon (setelah punya Sandal Jepit, v0.3) dilakukan dengan berjalan menabrak
 mercon, tanpa tombol tambahan.
 
-Alur layar (v0.2):
+Alur layar (v0.3):
 
 ```
-Layar judul --Main (Enter)--> Arena --Esc--> Layar judul
-     |   ^
-Ganti baju (C) / Selesai (Esc)
-     v   |
-Layar kustomisasi
+Layar judul --Main (Enter)--> Ronde --hasil + skor--> Ronde berikutnya ... --> Juara
+   |   ^                        |                                              |
+   |   |                       Esc                       Spasi: rangkaian baru |
+   |   +------------------------+----------------------------------------------+
+   |
+   +-- Atur ronde (S)    Bagian 10
+   +-- Cara main (H)     tujuan, tombol, power-up, tingkat mercon, twist, aturan juara
+   +-- Ganti baju (C)    Bagian 6
 ```
 
-Di belakang layar judul dan kustomisasi, arena tetap berjalan dengan 8 bot sebagai
-tontonan. Layar hasil: Spasi atau Enter untuk ronde berikutnya, Esc kembali ke menu.
+Di belakang menu, arena tetap berjalan dengan bot sebagai tontonan. Layar hasil:
+Spasi atau Enter untuk lanjut, Esc kembali ke menu (skor rangkaian dibuang). R saat
+ronde berjalan mengulang ronde itu dengan peta baru tanpa mengubah skor.
 
 ## 4. Aturan inti
 
@@ -118,6 +122,14 @@ tanpa batas, satu mercon bisa menyapu satu baris penuh.
 - Bentuk ledakan: plus (+), menjalar ke 4 arah sejauh jangkauan pemain yang
   menaruhnya.
 - Api menyala 0,5 detik. Pemain yang masuk ke api yang masih menyala ikut terkena.
+- Bentuk mercon menunjukkan jangkauannya (v0.3), supaya pemain bisa menilai bahaya
+  mercon lawan:
+
+| Tingkat | Jangkauan | Tampilan |
+|---|---|---|
+| Biasa | 2 | Merah, 2 pita kuning |
+| Kuat | 3-4 | Oranye, 3 pita, 15% lebih besar |
+| Dahsyat | 5-7 | Ungu, 4 pita emas menyala, 30% lebih besar |
 
 Contoh jangkauan 2:
 
@@ -165,18 +177,31 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
 
 - v0.1: pemain menjadi gosong (rambut kribo, muka hitam), animasi singkat, lalu
   keluar dari ronde.
-- v0.3: setelah gosong, pemain menjadi pocong (Bagian 7).
+- v0.3: 2 detik setelah gosong, pemain bangkit sebagai pocong di petak tempat ia gosong
+  (Bagian 7). Kalau twist pocong dimatikan, pemain tetap gosong sampai ronde selesai.
 
 ### 4.6 Akhir ronde
 
-- Pemain atau tim terakhir yang masih hidup menang.
+- Pemain atau tim terakhir yang masih hidup menang. Pocong tidak dihitung hidup.
 - Semua pemain tersisa gosong bersamaan -> seri.
 - Begitu hasil ditentukan, hasil itu dikunci. Mercon dan api tetap berjalan sampai
   layar hasil muncul, tetapi pemain tidak bisa bergerak, menaruh mercon, atau gosong.
-- Waktu habis:
-  - v0.1 sampai v0.2: semua pemain yang masih hidup dinyatakan seri.
-  - v0.3 dan seterusnya: di menit terakhir arena menyempit (Barisan Bedug), sehingga
-    ronde hampir selalu punya pemenang sebelum waktu habis.
+- Waktu habis: semua pemain yang masih hidup dinyatakan seri. Kalau hanya satu yang
+  hidup, ia menang. Sejak v0.3, Lemparan Penonton di menit terakhir (Bagian 7) membuat
+  bertahan di satu tempat sampai waktu habis jadi berbahaya.
+
+### 4.8 Skor antar ronde (v0.3)
+
+Satu rangkaian terdiri dari 1, 3, atau 5 ronde (Bagian 10).
+
+- Pemenang ronde mendapat 1 poin. Seri tidak memberi poin.
+- Pemain yang lebih dulu mengumpulkan poin lebih dari setengah jumlah ronde jadi juara
+  (1 ronde -> 1 poin, 3 -> 2, 5 -> 3). Ronde sisanya tidak dimainkan.
+- Kalau semua ronde sudah dimainkan dan hanya satu pemain dengan poin terbanyak, ia
+  juara walau belum mencapai lebih dari setengah.
+- Kalau poin terbanyak masih seri, dimainkan ronde penentuan (semua pemain ikut) sampai
+  ada satu pemimpin.
+- Layar hasil menampilkan papan skor. Setelah juara, Spasi memulai rangkaian baru.
 
 ### 4.7 Bot
 
@@ -190,6 +215,16 @@ pertimbangannya:
 5. Tidak ada apa-apa -> jalan-jalan, kadang mendekati musuh.
 
 Bot tidak pernah menaruh mercon kalau tidak ada jalan kabur.
+
+Sejak v0.3:
+
+- Mercon yang meluncur dihitung meledak di petak tempat luncurannya diperkirakan
+  berakhir, bukan di petaknya sekarang.
+- Petak tujuan Lemparan Penonton dihitung berbahaya sejak ditandai, jadi bot sudah
+  menyingkir sebelum mercon mendarat.
+- Bot yang jadi pocong mengejar pemain hidup terdekat dan menaruh cabe rawit kalau ada
+  pemain hidup di jangkauannya.
+- Bot belum menendang mercon dengan sengaja.
 
 | | Mudah | Normal | Susah |
 |---|---|---|---|
@@ -208,7 +243,10 @@ mengambilnya dengan berjalan di atasnya.
 
 - Isi setiap kardus diundi sekali di awal ronde dari seed ronde, bukan saat kardus
   hancur. Hasilnya tidak bergantung pada urutan kardus dihancurkan.
-- Ketiga jenis v0.1 punya peluang sama.
+- Peluang kardus berisi power-up mengikuti pengaturan frekuensi: sedikit 15%, normal
+  30%, banyak 45%.
+- Jenisnya diundi dengan bobot: Bubuk Mesiu, Mercon Renteng, dan Sepatu Lebaran
+  masing-masing 3, Sandal Jepit 1 (langka).
 - Power-up diambil saat titik tengah pemain masuk ke petaknya. Kalau statistiknya sudah
   mentok, power-up tetap habis tanpa efek.
 
@@ -218,6 +256,17 @@ mengambilnya dengan berjalan di atasnya.
 | Mercon Renteng | Jumlah mercon aktif +1 | v0.1 |
 | Sepatu Lebaran | Kecepatan lari +1 petak/detik | v0.1 |
 | Sandal Jepit | Bisa menendang mercon sampai mentok | v0.3 |
+
+Aturan tendangan (Sandal Jepit):
+
+- Pemain hidup yang punya Sandal Jepit menendang dengan berjalan menabrak mercon yang
+  sedang diam, kalau petak sesudah mercon itu kosong.
+- Mercon meluncur 10 petak per detik, petak demi petak, sampai berhenti di depan
+  tembok, kardus, mercon lain, pemain, atau power-up. Sumbunya tetap berjalan, jadi
+  mercon bisa meledak di tengah jalan.
+- Mercon tanpa pemilik (Lemparan Penonton) juga bisa ditendang. Pocong tidak bisa
+  menendang.
+- Alasan teknisnya di `docs/decisions/ADR-0012-tile-stepped-bomb-slides.md`.
 | Mercon Tembus | Ledakan tidak berhenti di kardus (langka) | nanti |
 
 ## 6. Karakter dan kustomisasi
@@ -261,13 +310,19 @@ Sejak v0.2:
 
 | Twist | Deskripsi | Versi |
 |---|---|---|
-| Pocong | Pemain yang gosong bangkit sebagai pocong yang bergerak lompat-lompat. Pocong tidak bisa mengambil power-up dan tidak bisa mati lagi, tetapi sesekali bisa menaruh mercon cabe rawit (jangkauan 1, jeda 8 detik). | v0.3 |
+| Pocong | Pemain yang gosong bangkit 2 detik kemudian sebagai pocong tembus pandang yang bergerak lompat-lompat (3 petak/detik, tidak terpengaruh power-up). Pocong tidak bisa mengambil power-up, menendang, atau mati lagi, tetapi bisa menaruh mercon cabe rawit (jangkauan 1, jeda 8 detik). Cabe rawit memakai aturan ledakan biasa: menghancurkan kardus, membuat pemain hidup gosong, dan memicu ledakan berantai. | v0.3 |
 | Sandal Jepit | Power-up tendang mercon (Bagian 5). | v0.3 |
-| Barisan Bedug | Di menit terakhir, dinding keras muncul berurutan dari pinggir peta ke tengah, menyempitkan arena. Pemain yang tertimpa langsung gosong. | v0.3 |
+| Lemparan Penonton | Di 60 detik terakhir, penonton di luar arena melempar mercon ke petak lantai acak yang kosong. Jeda lemparan menyempit dari 3 detik ke 0,5 detik. Petak tujuan ditandai cincin merah selama mercon terbang (1 detik); setelah mendarat, mercon meledak 1,5 detik kemudian dengan jangkauan 2. Mercon lemparan tidak punya pemilik dan memakai aturan mercon biasa. Urutan petak diundi dari seed ronde. | v0.3 |
 | Bahaya arena | Kejadian khas tiap peta (Bagian 8). | v0.4 |
 | Jenis mercon | Pemain memilih jenis mercon sebelum main: renteng (lurus jauh), air mancur (plus), bantingan (diagonal). Perlu balancing. | v0.6 |
 
-Angka pada tabel (jeda cabe rawit, dan lain-lain) adalah angka awal untuk playtest.
+Angka pada tabel (jeda cabe rawit, jeda lemparan, dan lain-lain) adalah angka awal
+untuk playtest. Pocong dan Lemparan Penonton bisa dimatikan di pengaturan ronde.
+
+Lemparan Penonton menggantikan rencana awal Barisan Bedug (dinding keras muncul dari
+pinggir ke tengah di menit terakhir). Tujuannya sama, yaitu membuat menit terakhir
+tidak bisa dilewati dengan diam, tetapi lebih nyambung dengan penonton kampung yang
+sudah ada di luar arena dan lebih mudah dipahami.
 
 ## 8. Peta
 
@@ -294,17 +349,23 @@ Mode ini tidak memakai pocong.
 
 ## 10. Pengaturan ronde
 
-Diatur oleh pembuat ronde sebelum main. Di mode lokal berupa layar pengaturan, di mode
-online menjadi pengaturan lobby room.
+Diatur oleh pembuat ronde sebelum main. Di mode lokal berupa layar Atur ronde (v0.3),
+disimpan di browser. Di mode online menjadi pengaturan lobby room.
 
 | Pengaturan | Pilihan | Default |
 |---|---|---|
-| Peta | Daftar peta yang tersedia | Gang Kampung |
-| Mode | Bertahan Hidup, THR | Bertahan Hidup |
+| Peta | Daftar peta yang tersedia (v0.3: hanya Gang Kampung, terkunci) | Gang Kampung |
+| Mode | Bertahan Hidup, THR (v0.3: hanya Bertahan Hidup, terkunci) | Bertahan Hidup |
 | Durasi | 3, 4, 5 menit | 3 menit |
 | Jumlah ronde | 1, 3, 5 | 3 |
-| Isi slot kosong dengan bot | Ya, tidak | Ya |
+| Isi slot kosong dengan bot | Lokal: jumlah pemain total 2-8, slot setelah pemain keyboard diisi bot. Online: ya, tidak | Lokal: 8 pemain |
+| Level bot | Mudah, normal, susah | Normal |
 | Frekuensi power-up | Sedikit, normal, banyak | Normal |
+| Pocong | Nyala, mati | Nyala |
+| Lemparan Penonton | Nyala, mati | Nyala |
+
+Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?bots=`,
+`?time=`, `?rounds=`). Nilai dari URL tidak disimpan.
 
 ## 11. Visual dan audio
 
@@ -322,7 +383,7 @@ online menjadi pengaturan lobby room.
 |---|---|
 | v0.1 | Peta Gang Kampung, mode Bertahan Hidup, 3 power-up, bot, 1-2 pemain lokal, tekstur dan karakter contoh |
 | v0.2 | Layar judul, kustomisasi karakter, penanda slot, jalur aset tekstur (cadangan canvas), kampung dan penonton di luar arena |
-| v0.3 | Pocong, Sandal Jepit, Barisan Bedug, layar pengaturan ronde |
+| v0.3 | Pocong, Sandal Jepit, Lemparan Penonton, tingkat mercon, layar Atur ronde dan Cara main, skor antar ronde |
 | v0.4 | Peta Lapangan dan Pinggir Kali, bahaya arena ketiga peta, mode THR |
 | Tahap seni | Aset Google Flow sekaligus: tekstur arena, genteng, motif kain, panorama layar judul, partikel, ikon, logo, musik. Tidak terikat versi, dikerjakan paling lambat sebelum v0.5 |
 | v0.5 | Online: room, kode join, sampai 8 pemain |
@@ -337,5 +398,4 @@ Diputuskan saat fase yang bersangkutan dimulai.
 | Angka toleransi corner sliding yang paling enak dirasakan (acuan awal 0,4 petak) | v0.1, saat playtest gerak |
 | Perlu siluet untuk pemain yang tertutup blok, atau sudut kamera dan tinggi blok sudah cukup | v0.1, saat playtest gerak |
 | Bentuk rambut dari bentuk dasar (cepak, keriting, dan lain-lain) yang tetap terbaca dari jauh | v0.2 |
-| Sistem skor antar ronde dan layar hasil | v0.3 |
 | Backend online dan teknik sinkronisasi (prediksi, interpolasi) | v0.5 |

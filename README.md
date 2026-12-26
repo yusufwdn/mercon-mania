@@ -4,9 +4,11 @@ Game arena maze 3D di browser untuk 2 sampai 8 pemain. Jadi bocah kampung di mal
 takbiran, jebak teman pakai mercon di gang, lapangan, dan pinggir kali. Kena ledakan
 berarti gosong. Yang bertahan terakhir menang.
 
-Status: v0.2 selesai (layar judul, kustomisasi karakter, kampung dan penonton di luar
-arena, jalur aset tekstur). Tekstur dan suara masih buatan kode; aset Google Flow
-menyusul di tahap seni. Berikutnya v0.3: pocong, Sandal Jepit, Barisan Bedug.
+Status: v0.3 selesai (pocong dan cabe rawit, Sandal Jepit untuk menendang mercon,
+Lemparan Penonton di menit terakhir, bentuk mercon sesuai jangkauan, layar Atur ronde
+dan Cara main, skor antar ronde). Tekstur dan suara masih buatan kode; aset Google Flow
+menyusul di tahap seni. Berikutnya v0.4: peta Lapangan dan Pinggir Kali, bahaya arena,
+mode THR.
 
 ## Menjalankan
 
@@ -20,16 +22,20 @@ pnpm typecheck
 pnpm build
 ```
 
-Opsi di URL (mode lokal):
+Pengaturan ronde diatur di layar Atur ronde dan disimpan di browser. Untuk dev,
+pengaturan bisa ditimpa lewat URL (tidak disimpan):
 
-- `?seed=123`: membuka peta yang sama, termasuk kelakuan bot yang sama.
-- `?players=1..8`: jumlah pemain total (bawaan 8).
-- `?humans=1|2`: jumlah pemain keyboard (bawaan 1), sisanya bot.
-- `?bots=mudah|normal|susah`: tingkat kesulitan bot (bawaan normal).
+- `?seed=123`: membuka peta yang sama, termasuk kelakuan bot dan lemparan penonton yang
+  sama. Langsung masuk arena tanpa lewat layar judul.
+- `?players=1..8`: jumlah pemain total, sisanya setelah pemain keyboard diisi bot.
+- `?humans=1|2`: jumlah pemain keyboard.
+- `?bots=mudah|normal|susah`: tingkat kesulitan bot.
+- `?time=10..600`: durasi ronde dalam detik. `?time=65` langsung mencoba menit terakhir.
+- `?rounds=1..9`: jumlah ronde dalam satu rangkaian.
 
-Kontrol: P1 W A S D + Spasi, P2 panah + Enter, R untuk peta baru, Esc kembali ke menu,
-M untuk mute. Di layar judul: Enter untuk main, C untuk ganti baju. Membuka URL dengan
-`?seed=` langsung masuk arena tanpa lewat layar judul.
+Kontrol: P1 W A S D + Spasi, P2 panah + Enter, R untuk ulang ronde dengan peta baru,
+Esc kembali ke menu, M untuk mute. Di layar judul: Enter main, S atur ronde, H cara
+main, C ganti baju.
 
 Sound lab (alat dev untuk mendengar dan menyetel suara): http://localhost:5173/sound-lab.html
 

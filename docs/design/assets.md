@@ -119,8 +119,8 @@ wajah hitam), pocong.
 | Ikon Bubuk Mesiu | Ikon 256 x 256 | Tahap seni | Melayang dan berputar di atas petak |
 | Ikon Mercon Renteng | Ikon 256 x 256 | Tahap seni | |
 | Ikon Sepatu Lebaran | Ikon 256 x 256 | Tahap seni | |
-| Ikon Sandal Jepit | Ikon 256 x 256 | v0.3 | |
-| Bedug (Barisan Bedug) | Bentuk kode + tekstur kulit bedug | v0.3 | |
+| Ikon Sandal Jepit | Ikon 256 x 256 | Tahap seni | v0.3 memakai bentuk kode (sol dan tali V) |
+| Penanda Lemparan Penonton | Bentuk kode (cincin merah berkedip) | v0.3 | Selesai, tidak butuh aset |
 | Amplop THR | Ikon 256 x 256 | v0.4 | |
 
 Di v0.1 api dan asap boleh berupa bentuk sederhana yang digambar kode.
