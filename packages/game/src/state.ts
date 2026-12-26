@@ -9,9 +9,18 @@ import type { GameMap } from "./map";
 export type Direction = "up" | "down" | "left" | "right";
 
 /**
+ * Mode permainan (docs/design/game-design.md Bagian 9):
+ * - survival: Bertahan Hidup, pemain terakhir yang masih hidup menang.
+ * - thr: pemain dengan amplop THR terbanyak saat waktu habis menang. Pemain yang gosong
+ *   muncul kembali (thr.ts).
+ */
+export type GameMode = "survival" | "thr";
+
+/**
  * Status pemain dalam ronde:
  * - alive: masih bertanding.
- * - burned: baru kena ledakan (gosong). Diam, tidak bisa apa-apa. Kalau twist pocong
+ * - burned: baru kena ledakan (gosong). Diam, tidak bisa apa-apa. Di mode THR, muncul
+ *   kembali di titik muncul setelah riseTicks habis. Di Bertahan Hidup, kalau twist pocong
  *   menyala, bangkit jadi pocong setelah riseTicks habis; kalau tidak, tetap gosong.
  * - pocong: sudah kalah tetapi masih ikut meramaikan. Bergerak lambat, tidak bisa mati
  *   lagi, tidak bisa mengambil power-up, dan sesekali bisa menaruh mercon cabe rawit.
@@ -25,11 +34,14 @@ export type PlayerStatus = "alive" | "burned" | "pocong";
  * - facing: arah hadap terakhir, dipakai tampilan untuk memutar karakter.
  * - speed: kecepatan dalam unit per tick (80 = 4 petak/detik).
  * - status: lihat PlayerStatus. Hanya pemain "alive" yang dihitung saat menentukan pemenang.
- * - riseTicks: sisa tick sampai pemain gosong bangkit jadi pocong. 0 untuk status lain.
+ * - riseTicks: sisa tick sampai pemain gosong bangkit jadi pocong, atau muncul kembali di
+ *   mode THR. 0 untuk status lain.
  * - cabeCooldownTicks: sisa jeda sebelum pocong boleh menaruh cabe rawit lagi.
  * - bombCapacity: jumlah mercon yang boleh aktif bersamaan.
  * - bombRange: jangkauan ledakan dalam petak, ke setiap arah.
  * - canKick: sudah mengambil Sandal Jepit, jadi bisa menendang mercon (kick.ts).
+ * - envelopes: amplop THR yang sedang dipegang. Selalu 0 di Bertahan Hidup.
+ * - invulnerableTicks: sisa tick kebal api setelah muncul kembali di mode THR.
  */
 export interface PlayerState {
   id: number;
@@ -43,6 +55,8 @@ export interface PlayerState {
   bombCapacity: number;
   bombRange: number;
   canKick: boolean;
+  envelopes: number;
+  invulnerableTicks: number;
 }
 
 /**
@@ -101,6 +115,16 @@ export interface PowerUpState {
 }
 
 /**
+ * Tumpukan amplop THR di satu petak, entah masih tersembunyi di kardus atau sudah
+ * tergeletak. amount = jumlah amplop di tumpukan itu (amplop tumpahan bisa menumpuk).
+ */
+export interface EnvelopeState {
+  tileX: number;
+  tileY: number;
+  amount: number;
+}
+
+/**
  * Tahap ronde.
  * - playing: ronde berjalan normal.
  * - ended: hasil sudah dikunci. Mercon dan api tetap berjalan supaya arena tidak terlihat
@@ -113,11 +137,14 @@ export type RoundPhase = "playing" | "ended";
  * - lastStanding: tinggal satu pemain hidup, dia menang.
  * - allBurned: semua pemain yang tersisa gosong di tick yang sama, seri.
  * - timeUp: waktu habis, semua yang masih hidup seri.
+ * - mostEnvelopes: akhir ronde mode THR. leaderIds = pemain dengan amplop terbanyak (satu
+ *   orang = menang, lebih dari satu = seri). envelopes[i] = amplop pemain id i.
  */
 export type RoundResult =
   | { reason: "lastStanding"; winnerId: number }
   | { reason: "allBurned" }
-  | { reason: "timeUp"; survivorIds: number[] };
+  | { reason: "timeUp"; survivorIds: number[] }
+  | { reason: "mostEnvelopes"; leaderIds: number[]; envelopes: number[] };
 
 /**
  * Seluruh state satu ronde.
@@ -134,6 +161,10 @@ export type RoundResult =
  * - incomingThrows, nextThrowTick, throwCount, throwSeed: lemparan penonton (throws.ts).
  *   nextThrowTick null berarti lemparan pertama belum terjadi.
  * - hazard: jadwal dan keadaan bahaya arena (hazards.ts), null kalau bahaya dimatikan.
+ * - mode: mode permainan ronde ini.
+ * - envelopes, hiddenEnvelopes: amplop THR yang tergeletak dan yang masih di dalam kardus
+ *   (thr.ts). Sama seperti hiddenPowerUps, isi kardus tidak boleh digambar tampilan.
+ *   Keduanya kosong di Bertahan Hidup.
  */
 export interface GameState {
   tick: number;
@@ -153,6 +184,9 @@ export interface GameState {
   throwCount: number;
   throwSeed: number;
   hazard: HazardState | null;
+  mode: GameMode;
+  envelopes: EnvelopeState[];
+  hiddenEnvelopes: EnvelopeState[];
 }
 
 /**
@@ -206,6 +240,10 @@ export type GameEvent =
   | { type: "bombKicked"; bombId: number; playerId: number; direction: Direction }
   | { type: "playerBurned"; playerId: number }
   | { type: "pocongRose"; playerId: number }
+  | { type: "playerRespawned"; playerId: number }
+  | { type: "envelopeSpawned"; tileX: number; tileY: number; amount: number }
+  | { type: "envelopesSpilled"; playerId: number; amount: number; tileX: number; tileY: number }
+  | { type: "envelopeCollected"; playerId: number; tileX: number; tileY: number; amount: number }
   | { type: "throwIncoming"; throwId: number; tileX: number; tileY: number }
   | { type: "bombFizzled"; bombId: number; tileX: number; tileY: number }
   | { type: "hazardWarning"; kind: HazardKind; row: number }

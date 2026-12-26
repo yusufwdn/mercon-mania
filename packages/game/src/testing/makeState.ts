@@ -14,6 +14,8 @@ export interface TestPlayer {
   bombRange?: number;
   speed?: number;
   canKick?: boolean;
+  envelopes?: number;
+  invulnerableTicks?: number;
 }
 
 /**
@@ -43,6 +45,8 @@ export function makeState(
     bombCapacity: player.bombCapacity ?? 1,
     bombRange: player.bombRange ?? 2,
     canKick: player.canKick ?? false,
+    envelopes: player.envelopes ?? 0,
+    invulnerableTicks: player.invulnerableTicks ?? 0,
   }));
   return {
     tick: 0,
@@ -65,6 +69,9 @@ export function makeState(
     throwCount: 0,
     throwSeed: 1,
     hazard: null,
+    mode: "survival",
+    envelopes: [],
+    hiddenEnvelopes: [],
     ...overrides,
   };
 }

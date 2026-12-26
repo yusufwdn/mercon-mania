@@ -28,6 +28,11 @@ const ENEMY_NEAR_DISTANCE = 4;
 const WANDER_MAX_STEPS = 6;
 /** Seberapa jauh (langkah) pocong mencari jalan ke pemain hidup. */
 const HUNT_SEARCH_STEPS = 40;
+/**
+ * Amplop THR lebih menarik dari power-up: bot mau berjalan sekian langkah lebih jauh demi
+ * amplop, dan amplop dianggap sekian langkah lebih dekat saat dibandingkan dengan power-up.
+ */
+const ENVELOPE_EXTRA_STEPS = 4;
 /** Id untuk mercon khayalan saat bot menimbang "kalau aku taruh mercon di sini". */
 const IMAGINED_BOMB_ID = -1;
 
@@ -49,13 +54,14 @@ const IMAGINED_BOMB_ID = -1;
  * Cara berpikir (setiap thinkIntervalTicks):
  * 1. Berdiri di petak bahaya -> cari petak aman terdekat yang sempat dicapai, kabur.
  * 2. Musuh di jalur ledakan dan masih ada jalan kabur -> taruh mercon (dengan peluang).
- * 3. Ada power-up dekat yang bisa dicapai lewat petak aman -> ambil.
+ * 3. Ada power-up atau amplop THR dekat yang bisa dicapai lewat petak aman -> ambil.
  * 4. Ada petak yang kalau dibom mengenai kardus atau musuh -> ke sana, lalu taruh mercon.
  * 5. Tidak ada apa-apa -> jalan-jalan, kadang mendekati musuh.
  * Di antara waktu berpikir, bot hanya mengikuti jalurnya (steerAlongPath).
  *
- * Setelah gosong, bot diam. Kalau bangkit jadi pocong, cara berpikirnya diganti
- * decideAsPocong(): kejar pemain hidup terdekat, taruh cabe rawit kalau ada yang kena.
+ * Setelah gosong, bot diam dan melupakan rencananya. Kalau bangkit jadi pocong, cara
+ * berpikirnya diganti decideAsPocong(): kejar pemain hidup terdekat, taruh cabe rawit kalau
+ * ada yang kena. Di mode THR bot muncul kembali di titik muncul dan berpikir dari awal.
  */
 export class Bot {
   readonly playerId: number;
@@ -88,6 +94,9 @@ export class Bot {
       throw new Error(`Bot controls player ${this.playerId}, which does not exist`);
     }
     if (me.status === "burned" || state.phase === "ended") {
+      // Jalur lama tidak berlaku lagi: di mode THR bot muncul kembali di tempat lain.
+      this.setPlan("none", []);
+      this.ticksUntilThink = 0;
       return NO_INPUT;
     }
     if (me.status === "pocong") {
@@ -187,7 +196,7 @@ export class Bot {
     }
 
     const safeArea = this.searchSafeArea(state, me, danger);
-    const powerUpPath = this.findPowerUp(state, safeArea);
+    const powerUpPath = this.findPickup(state, safeArea);
     if (powerUpPath !== null) {
       this.setPlan("powerUp", powerUpPath);
       return false;
@@ -375,16 +384,30 @@ export class Bot {
     return this.findEscape(state, enemy, danger, bombs, 0) === null;
   }
 
-  /** Jalur ke power-up terdekat dalam jangkauan powerUpSearchSteps, atau null. */
-  private findPowerUp(state: GameState, safeArea: SearchResult): TilePos[] | null {
+  /**
+   * Jalur ke barang terdekat yang layak diambil, atau null.
+   * - Power-up: dalam jangkauan powerUpSearchSteps.
+   * - Amplop THR: dalam jangkauan powerUpSearchSteps + ENVELOPE_EXTRA_STEPS, dan jaraknya
+   *   dikurangi ENVELOPE_EXTRA_STEPS saat dibandingkan. Contoh bot normal (8 langkah):
+   *   power-up 5 langkah vs amplop 8 langkah (dinilai 4) -> amplop yang dikejar.
+   */
+  private findPickup(state: GameState, safeArea: SearchResult): TilePos[] | null {
+    const width = state.map.width;
+    const targets = [
+      ...state.powerUps.map((powerUp) => ({ index: tileIndex(width, powerUp.tileX, powerUp.tileY), bonus: 0 })),
+      ...state.envelopes.map((envelope) => ({
+        index: tileIndex(width, envelope.tileX, envelope.tileY),
+        bonus: ENVELOPE_EXTRA_STEPS,
+      })),
+    ];
     let best: number | null = null;
-    let bestDistance = this.settings.powerUpSearchSteps + 1;
-    for (const powerUp of state.powerUps) {
-      const index = tileIndex(state.map.width, powerUp.tileX, powerUp.tileY);
-      const distance = safeArea.distance[index] ?? -1;
-      if (distance > 0 && distance < bestDistance) {
-        best = index;
-        bestDistance = distance;
+    let bestScore = Number.POSITIVE_INFINITY;
+    for (const target of targets) {
+      const distance = safeArea.distance[target.index] ?? -1;
+      const inRange = distance > 0 && distance <= this.settings.powerUpSearchSteps + target.bonus;
+      if (inRange && distance - target.bonus < bestScore) {
+        best = target.index;
+        bestScore = distance - target.bonus;
       }
     }
     return best === null ? null : pathTo(safeArea, best);
@@ -523,9 +546,14 @@ function tilesOfBombs(width: number, bombs: readonly BombState[]): Set<number> {
   return new Set(bombs.map((bomb) => tileIndex(width, bomb.tileX, bomb.tileY)));
 }
 
-/** Pemain hidup selain bot ini. Pocong dan pemain gosong bukan sasaran: mereka tidak bisa mati lagi. */
+/**
+ * Pemain hidup selain bot ini. Pocong dan pemain gosong bukan sasaran: mereka tidak bisa
+ * mati lagi. Pemain THR yang baru muncul kembali juga bukan sasaran selama masih kebal.
+ */
 function enemiesOf(state: GameState, me: PlayerState): PlayerState[] {
-  return state.players.filter((player) => player.status === "alive" && player.id !== me.id);
+  return state.players.filter(
+    (player) => player.status === "alive" && player.invulnerableTicks === 0 && player.id !== me.id,
+  );
 }
 
 /** Musuh hidup yang berdiri di area ledakan `bomb`. */

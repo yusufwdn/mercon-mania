@@ -15,7 +15,7 @@ const MAP = mapFromAscii([
 ]);
 
 function playerAt(x: number, y: number, speed = 80): PlayerState {
-  return { id: 0, x, y, facing: "down", speed, status: "alive", riseTicks: 0, cabeCooldownTicks: 0, bombCapacity: 1, bombRange: 2, canKick: false };
+  return { id: 0, x, y, facing: "down", speed, status: "alive", riseTicks: 0, cabeCooldownTicks: 0, bombCapacity: 1, bombRange: 2, canKick: false, envelopes: 0, invulnerableTicks: 0 };
 }
 
 /** Mengikuti jalur dengan movePlayer sampai habis, paling banyak `maxTicks`. */

@@ -49,6 +49,7 @@ export {
   isAlive,
 } from "./pocong";
 export { CORNER_TOLERANCE_UNITS } from "./movement";
+export { ENVELOPE_CHANCE, INVULNERABLE_TICKS, RESPAWN_TICKS, SPILL_RADIUS } from "./thr";
 export { SLIDE_TICKS_PER_TILE } from "./kick";
 export {
   SPECTATOR_OWNER_ID,
@@ -69,10 +70,12 @@ export { NO_INPUT } from "./state";
 export type {
   BombKind,
   BombState,
+  EnvelopeState,
   IncomingThrow,
   Direction,
   FlameState,
   GameEvent,
+  GameMode,
   GameState,
   PlayerInput,
   PlayerState,

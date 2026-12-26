@@ -15,10 +15,20 @@ import { advancePocongTimers, burnPlayer, CABE_RAWIT_COOLDOWN_TICKS, canAct, isA
 import { collectPowerUps, POWER_UP_DROP_CHANCE, rollHiddenPowerUps, updatePowerUps } from "./powerups";
 import { Rng } from "./rng";
 import {
+  advanceRespawnTimer,
+  burnAndSpill,
+  collectEnvelopes,
+  envelopeResult,
+  revealEnvelopes,
+  rollHiddenEnvelopes,
+} from "./thr";
+import {
   NO_INPUT,
   type BombState,
+  type EnvelopeState,
   type FlameState,
   type GameEvent,
+  type GameMode,
   type GameState,
   type PlayerInput,
   type PlayerState,
@@ -49,6 +59,8 @@ export const DEFAULT_ROUND_SECONDS = 180;
  * kardus ikut berpola sama dengan tata letak kardus.
  */
 const POWER_UP_SEED_SALT = 0x5bd1e995;
+/** Sama seperti POWER_UP_SEED_SALT, untuk Rng isi amplop kardus di mode THR. */
+const ENVELOPE_SEED_SALT = 0x1b873593;
 
 /** Twist bawaan kalau MatchConfig tidak mengisi `rules`: semua menyala. */
 export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true, arenaHazards: true };
@@ -61,6 +73,7 @@ export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true, 
  * - rules: twist yang menyala. Tidak diisi = DEFAULT_RULES.
  * - powerUpDropChance: peluang kardus berisi power-up, 0 sampai 1. Tidak diisi =
  *   POWER_UP_DROP_CHANCE (0,3).
+ * - mode: mode permainan. Tidak diisi = "survival" (Bertahan Hidup).
  */
 export interface MatchConfig {
   map: MapConfig;
@@ -68,11 +81,14 @@ export interface MatchConfig {
   roundSeconds?: number;
   rules?: RoundRules;
   powerUpDropChance?: number;
+  mode?: GameMode;
 }
 
 /**
  * Membuat state awal ronde: peta dari seed, isi kardus, lalu pemain di titik muncul
  * masing-masing, tepat di tengah petak, menghadap ke bawah, dengan statistik awal.
+ * Di mode THR, kardus juga diisi amplop dan twist pocong selalu dimatikan (keputusan
+ * v0.4 6A), apa pun isi `rules`.
  *
  * Dipanggil dari: tampilan web saat ronde dimulai.
  * Melempar Error kalau jumlah pemain atau durasi tidak valid.
@@ -112,9 +128,14 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     bombCapacity: BASE_BOMB_CAPACITY,
     bombRange: BASE_BOMB_RANGE,
     canKick: false,
+    envelopes: 0,
+    invulnerableTicks: 0,
   }));
 
-  const rules = config.rules ?? DEFAULT_RULES;
+  const mode = config.mode ?? "survival";
+  const baseRules = config.rules ?? DEFAULT_RULES;
+  const rules: RoundRules = mode === "thr" ? { ...baseRules, pocong: false } : baseRules;
+  const hiddenPowerUps = rollHiddenPowerUps(map, new Rng(seed ^ POWER_UP_SEED_SALT), dropChance);
   return {
     tick: 0,
     map,
@@ -123,7 +144,7 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     flames: [],
     nextBombId: 1,
     powerUps: [],
-    hiddenPowerUps: rollHiddenPowerUps(map, new Rng(seed ^ POWER_UP_SEED_SALT), dropChance),
+    hiddenPowerUps,
     timeLimitTicks: roundSeconds * TICKS_PER_SECOND,
     phase: "playing",
     result: null,
@@ -133,6 +154,10 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     throwCount: 0,
     throwSeed: seed,
     hazard: rules.arenaHazards ? createHazard(map.id, seed) : null,
+    mode,
+    envelopes: [],
+    hiddenEnvelopes:
+      mode === "thr" ? rollHiddenEnvelopes(map, hiddenPowerUps, new Rng(seed ^ ENVELOPE_SEED_SALT)) : [],
   };
 }
 
@@ -147,19 +172,21 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
  *
  * Urutan dalam satu tick:
  * 0. Hitungan mundur pemain yang sudah kalah: gosong -> bangkit jadi pocong, jeda cabe
- *    rawit pocong berkurang (pocong.ts). Lalu jadwal bahaya arena maju (hazards.ts).
+ *    rawit pocong berkurang (pocong.ts). Di mode THR: gosong -> muncul kembali, waktu kebal
+ *    berkurang (thr.ts). Lalu jadwal bahaya arena maju (hazards.ts).
  * 1. Pemain hidup dan pocong bergerak (mercon menghalangi; di air pasang setengah
  *    kecepatan). Lalu pemain bersandal jepit yang tertahan mercon menendangnya (kick.ts).
  * 2. Efek bahaya: mercon di air melempem, motor menyalakan api dan menabrak kardus.
  *    Lalu mercon yang meluncur maju, mercon dan api dimajukan: sumbu berkurang, ledakan
  *    (termasuk berantai), kardus hancur. Lalu power-up yang kena ledakan hancur dan isi
- *    kardus yang hancur muncul.
+ *    kardus yang hancur (power-up, amplop) muncul.
  * 3. Mercon baru ditaruh (pocong: cabe rawit). Sesudah langkah 2, supaya mercon baru
  *    memakai sumbu penuh.
  *    Lalu lemparan penonton: yang sudah sampai mendarat jadi mercon, dan lemparan baru
  *    dimulai kalau jadwalnya tiba (throws.ts).
- * 4. Pemain hidup yang berdiri di petak berapi jadi gosong. Pocong tidak bisa mati.
- * 5. Pemain yang masih hidup mengambil power-up di petaknya.
+ * 4. Pemain hidup yang berdiri di petak berapi jadi gosong. Pocong dan pemain yang masih
+ *    kebal tidak bisa gosong. Di mode THR, separuh amplopnya tumpah.
+ * 5. Pemain yang masih hidup mengambil power-up dan amplop di petaknya.
  * 6. Cek akhir ronde.
  *
  * Setelah ronde berakhir (phase "ended"), hanya langkah 2 yang berjalan.
@@ -173,13 +200,7 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
   const inputFor = (index: number): PlayerInput => inputs[index] ?? NO_INPUT;
 
   // Langkah 0.
-  const timedPlayers = state.players.map((player) => {
-    const timer = advancePocongTimers(player, state.rules);
-    if (timer.rose) {
-      events.push({ type: "pocongRose", playerId: player.id });
-    }
-    return timer.player;
-  });
+  const timedPlayers = state.players.map((player) => advanceTimers(state, player, events));
   const nextTick = state.tick + 1;
   const hazardUpdate = updateHazard(state.hazard, state.map, nextTick);
   const hazard = hazardUpdate.hazard;
@@ -233,20 +254,29 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
   events.push(...throws.events);
 
   // Langkah 4.
+  let floorEnvelopes = world.envelopes;
   const burnedPlayers = placedPlayers.map((player) => {
-    if (isAlive(player) && isInFlames(player, world.flames)) {
-      events.push({ type: "playerBurned", playerId: player.id });
+    if (!isAlive(player) || player.invulnerableTicks > 0 || !isInFlames(player, world.flames)) {
+      return player;
+    }
+    events.push({ type: "playerBurned", playerId: player.id });
+    if (state.mode !== "thr") {
       return burnPlayer(player);
     }
-    return player;
+    const burn = burnAndSpill(player, world.map, floorEnvelopes);
+    floorEnvelopes = burn.envelopes;
+    events.push(...burn.events);
+    return burn.player;
   });
 
   // Langkah 5.
   const collected = collectPowerUps(burnedPlayers, world.powerUps);
   events.push(...collected.events);
+  const pickedUp = collectEnvelopes(collected.players, floorEnvelopes);
+  events.push(...pickedUp.events);
 
   // Langkah 6.
-  const result = checkRoundEnd(collected.players, nextTick, state.timeLimitTicks);
+  const result = checkRoundEnd(pickedUp.players, nextTick, state.timeLimitTicks, state.mode);
   if (result !== null) {
     events.push({ type: "roundEnded", result });
   }
@@ -256,12 +286,14 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
       ...state,
       tick: nextTick,
       map: world.map,
-      players: collected.players,
+      players: pickedUp.players,
       bombs: throws.bombs,
       flames: world.flames,
       nextBombId: throws.nextBombId,
       powerUps: collected.powerUps,
       hiddenPowerUps: world.hiddenPowerUps,
+      envelopes: pickedUp.envelopes,
+      hiddenEnvelopes: world.hiddenEnvelopes,
       phase: result === null ? "playing" : "ended",
       result,
       // Lemparan yang masih terbang saat ronde selesai dibatalkan.
@@ -274,6 +306,25 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
     },
     events,
   };
+}
+
+/**
+ * Langkah 0 untuk satu pemain: hitung mundur sesuai mode. Event pocongRose atau
+ * playerRespawned ditambahkan ke `events`.
+ */
+function advanceTimers(state: GameState, player: PlayerState, events: GameEvent[]): PlayerState {
+  if (state.mode === "thr") {
+    const timer = advanceRespawnTimer(player, state.map.spawns[player.id]);
+    if (timer.respawned) {
+      events.push({ type: "playerRespawned", playerId: player.id });
+    }
+    return timer.player;
+  }
+  const timer = advancePocongTimers(player, state.rules);
+  if (timer.rose) {
+    events.push({ type: "pocongRose", playerId: player.id });
+  }
+  return timer.player;
 }
 
 /**
@@ -312,6 +363,8 @@ function tickAfterRoundEnd(state: GameState): TickResult {
       flames: world.flames,
       powerUps: world.powerUps,
       hiddenPowerUps: world.hiddenPowerUps,
+      envelopes: world.envelopes,
+      hiddenEnvelopes: world.hiddenEnvelopes,
     },
     events: world.events,
   };
@@ -324,12 +377,14 @@ interface WorldUpdate {
   flames: FlameState[];
   powerUps: PowerUpState[];
   hiddenPowerUps: PowerUpState[];
+  envelopes: EnvelopeState[];
+  hiddenEnvelopes: EnvelopeState[];
   events: GameEvent[];
 }
 
 /**
  * Langkah 2 dari tick: mercon yang meluncur, mercon dan api, lalu power-up yang
- * terpengaruh ledakan. Dipakai bersama oleh tick() dan tickAfterRoundEnd().
+ * terpengaruh ledakan dan amplop yang keluar dari kardus. Dipakai bersama oleh tick() dan tickAfterRoundEnd().
  * `players` adalah posisi pemain yang menghalangi mercon meluncur (sesudah bergerak).
  * `hazardCrates` adalah kardus yang sudah dihancurkan bahaya di tick ini (motor), supaya
  * isinya ikut muncul.
@@ -341,28 +396,35 @@ function advanceWorld(
 ): WorldUpdate {
   const slidBombs = slideBombs(state.map, state.bombs, players, state.powerUps);
   const bombUpdate = updateBombs(state.map, slidBombs, state.flames);
+  const destroyedCrates = [...hazardCrates, ...bombUpdate.destroyedCrates];
   const powerUpUpdate = updatePowerUps(
     state.powerUps,
     state.hiddenPowerUps,
     bombUpdate.blastTiles,
-    [...hazardCrates, ...bombUpdate.destroyedCrates],
+    destroyedCrates,
   );
+  const envelopeUpdate = revealEnvelopes(state.envelopes, state.hiddenEnvelopes, destroyedCrates);
   return {
     map: bombUpdate.map,
     bombs: bombUpdate.bombs,
     flames: bombUpdate.flames,
     powerUps: powerUpUpdate.powerUps,
     hiddenPowerUps: powerUpUpdate.hiddenPowerUps,
-    events: [...bombUpdate.events, ...powerUpUpdate.events],
+    envelopes: envelopeUpdate.envelopes,
+    hiddenEnvelopes: envelopeUpdate.hiddenEnvelopes,
+    events: [...bombUpdate.events, ...powerUpUpdate.events, ...envelopeUpdate.events],
   };
 }
 
 /**
  * Menentukan apakah ronde berakhir di tick ini, dan hasilnya.
  *
- * Input: pemain setelah langkah gosong, nomor tick baru, dan batas waktu. Yang dihitung
- * hidup hanya status "alive"; pemain gosong dan pocong sudah kalah.
+ * Input: pemain setelah langkah gosong, nomor tick baru, batas waktu, dan mode. Yang
+ * dihitung hidup hanya status "alive"; pemain gosong dan pocong sudah kalah.
  * Output: hasil ronde, atau null kalau ronde masih berjalan.
+ *
+ * Mode THR hanya berakhir saat waktu habis, karena pemain yang gosong muncul kembali.
+ * Pemenangnya ditentukan envelopeResult() di thr.ts.
  *
  * Aturan (docs/design/game-design.md Bagian 4.6), diperiksa berurutan:
  * 1. Ronde berisi 2 pemain atau lebih dan tinggal 1 yang hidup -> dia menang.
@@ -377,9 +439,13 @@ function checkRoundEnd(
   players: readonly PlayerState[],
   tickNumber: number,
   timeLimitTicks: number,
+  mode: GameMode,
 ): RoundResult | null {
   if (players.length === 0) {
     return null;
+  }
+  if (mode === "thr") {
+    return tickNumber >= timeLimitTicks ? envelopeResult(players) : null;
   }
   const alive = players.filter(isAlive);
   const lastStanding = alive[0];

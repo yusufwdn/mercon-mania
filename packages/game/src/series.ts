@@ -46,6 +46,8 @@ export function winsNeeded(totalRounds: number): number {
  * Pemain yang mendapat poin dari hasil ronde, atau null kalau seri.
  * Waktu habis dengan tepat satu pemain hidup dihitung sebagai kemenangan pemain itu;
  * waktu habis dengan beberapa pemain hidup, atau semua gosong, dihitung seri.
+ * Mode THR: satu-satunya pemilik amplop terbanyak menang; kalau terbanyaknya dimiliki
+ * lebih dari satu pemain, seri.
  */
 export function roundWinner(result: RoundResult): number | null {
   switch (result.reason) {
@@ -55,6 +57,8 @@ export function roundWinner(result: RoundResult): number | null {
       return result.survivorIds.length === 1 ? (result.survivorIds[0] ?? null) : null;
     case "allBurned":
       return null;
+    case "mostEnvelopes":
+      return result.leaderIds.length === 1 ? (result.leaderIds[0] ?? null) : null;
   }
 }
 

@@ -32,6 +32,8 @@ function playerAt(tileX: number, tileY: number, shiftX = 0, shiftY = 0): PlayerS
     bombCapacity: 1,
     bombRange: 2,
     canKick: false,
+    envelopes: 0,
+    invulnerableTicks: 0,
   };
 }
 
