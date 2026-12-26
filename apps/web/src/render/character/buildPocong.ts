@@ -14,6 +14,9 @@ import { CHARACTER_SCALE } from "./buildCharacter";
 const SHROUD_COLOR = 0xf2efe6;
 const TIE_COLOR = 0xd9d3c4;
 const EYE_COLOR = 0x1d1a18;
+/** Tingkat tembus pandang kain kafan: 0 tak terlihat, 1 padat. Wajah dan mata sedikit lebih padat supaya tetap terbaca. */
+const SHROUD_OPACITY = 0.5;
+const FACE_OPACITY = 0.75;
 
 /**
  * Membangun pocong: badan terbungkus kain kafan putih (kapsul tinggi), wajah bulat
@@ -26,6 +29,12 @@ const EYE_COLOR = 0x1d1a18;
  *
  * Seperti buildCharacter(), dua lapis Group: lapis luar digerakkan dan dianimasikan
  * (lompat) oleh GameView, lapis dalam diperbesar sekali dengan CHARACTER_SCALE.
+ *
+ * Pocong digambar tembus pandang, seperti hantu. Material transparan tidak menulis ke
+ * depth buffer (depthWrite false), supaya wajah dan ikatan di permukaan kain tidak
+ * hilang tertutup badannya sendiri, dan urutan gambar dipaksa: badan dulu, baru wajah,
+ * mata, dan ikatan (renderOrder). Pocong juga tidak menjatuhkan bayangan, karena
+ * bayangan pekat di bawah benda tembus pandang terlihat janggal.
  */
 export function buildPocong(skin: number): Group {
   const pocong = new Group();
@@ -33,23 +42,20 @@ export function buildPocong(skin: number): Group {
   model.scale.setScalar(CHARACTER_SCALE);
   pocong.add(model);
 
-  const shroud = new MeshStandardMaterial({ color: SHROUD_COLOR, roughness: 0.9 });
-  const tie = new MeshStandardMaterial({ color: TIE_COLOR, roughness: 0.9 });
+  const shroud = ghostMaterial(SHROUD_COLOR, SHROUD_OPACITY);
+  const tie = ghostMaterial(TIE_COLOR, SHROUD_OPACITY);
 
   // Kapsul dari kaki sampai kepala: jari-jari 0.2, bagian lurus 0.5 -> tinggi total 0.9.
   const body = new Mesh(new CapsuleGeometry(0.2, 0.5, 6, 16), shroud);
   body.position.y = 0.45;
   model.add(body);
 
-  const face = new Mesh(
-    new CircleGeometry(0.1, 20),
-    new MeshStandardMaterial({ color: skinHex(skin), roughness: 0.6 }),
-  );
+  const face = new Mesh(new CircleGeometry(0.1, 20), ghostMaterial(skinHex(skin), FACE_OPACITY));
   face.position.set(0, 0.7, 0.197);
   model.add(face);
 
   const eyeGeometry = new SphereGeometry(0.018, 8, 6);
-  const eyeMaterial = new MeshStandardMaterial({ color: EYE_COLOR, roughness: 0.4 });
+  const eyeMaterial = ghostMaterial(EYE_COLOR, FACE_OPACITY);
   for (const side of [-1, 1]) {
     const eye = new Mesh(eyeGeometry, eyeMaterial);
     eye.position.set(side * 0.035, 0.72, 0.2);
@@ -73,8 +79,14 @@ export function buildPocong(skin: number): Group {
     model.add(band);
   }
 
-  pocong.traverse((part) => {
-    part.castShadow = true;
+  // Badan digambar pertama (renderOrder 0), semua bagian di permukaannya sesudahnya.
+  model.children.forEach((part) => {
+    part.renderOrder = part === body ? 0 : 1;
   });
   return pocong;
+}
+
+/** Material tembus pandang untuk bagian pocong (lihat komentar buildPocong). */
+function ghostMaterial(color: number, opacity: number): MeshStandardMaterial {
+  return new MeshStandardMaterial({ color, roughness: 0.9, transparent: true, opacity, depthWrite: false });
 }
