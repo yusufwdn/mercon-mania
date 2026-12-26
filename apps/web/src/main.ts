@@ -25,7 +25,7 @@ import { CustomizeScreen } from "./ui/CustomizeScreen";
 import { GuideScreen } from "./ui/GuideScreen";
 import { Banner } from "./ui/Banner";
 import { Hud } from "./ui/Hud";
-import { HAZARD_TEXT, roundLabel } from "./ui/labels";
+import { HAZARD_TEXT, roundLabel, THR_INTRO } from "./ui/labels";
 import { ResultOverlay } from "./ui/ResultOverlay";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
@@ -232,9 +232,14 @@ function showPlaying(seed: number): void {
   title.hide();
   hud.setVisible(true);
   const mapName = mapConfigById(runner.current.map.id).name;
-  hud.startRound(seed, settings, series === null ? mapName : `${roundLabel(series)}  |  ${mapName}`);
+  const isThr = runner.current.mode === "thr";
+  const place = isThr ? `${mapName}  |  THR` : mapName;
+  hud.startRound(seed, settings, series === null ? place : `${roundLabel(series)}  |  ${place}`);
   const hazard = runner.current.hazard;
-  banner.show(mapName, hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro, performance.now(), ROUND_BANNER_MS);
+  const subtitle = [isThr ? THR_INTRO : "", hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro]
+    .filter((text) => text !== "")
+    .join(". ");
+  banner.show(mapName, subtitle, performance.now(), ROUND_BANNER_MS);
   writeSeedToUrl(seed);
 }
 

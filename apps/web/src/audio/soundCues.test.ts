@@ -91,4 +91,18 @@ describe("eventsToCues", () => {
 
     expect(cues).toEqual([{ sound: "roundEnded", pan: 0, intensity: 1 }]);
   });
+
+  it("plays the THR sounds, but not a separate one for an envelope leaving a crate", () => {
+    const events: GameEvent[] = [
+      { type: "envelopeSpawned", tileX: 2, tileY: 1, amount: 1 },
+      { type: "envelopeCollected", playerId: 0, tileX: 2, tileY: 1, amount: 1 },
+      { type: "envelopesSpilled", playerId: 1, amount: 3, tileX: 5, tileY: 1 },
+      { type: "playerRespawned", playerId: 1 },
+    ];
+    expect(eventsToCues(events, state).map((cue) => cue.sound)).toEqual([
+      "envelopeCollected",
+      "envelopesSpilled",
+      "playerRespawned",
+    ]);
+  });
 });

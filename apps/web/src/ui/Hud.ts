@@ -1,10 +1,11 @@
-import { TICKS_PER_SECOND, TILE_UNITS, type GameState, type PlayerState } from "@mercon-mania/game";
+import { TICKS_PER_SECOND, TILE_UNITS, type GameMode, type GameState, type PlayerState } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
 import { DIFFICULTY_LABELS, type RoundSettings } from "../settings/roundSettings";
 
 /**
- * Bar informasi di atas layar: judul dan nomor ronde, sisa waktu, jumlah pemain hidup,
- * dan statistik pemain keyboard (P1, dan P2 kalau main berdua).
+ * Bar informasi di atas layar: judul dan nomor ronde, sisa waktu, jumlah pemain hidup
+ * (di mode THR: pemegang amplop terbanyak), dan statistik pemain keyboard (P1, dan P2
+ * kalau main berdua).
  *
  * Dibuat sekali dari main.ts. update() dipanggil setiap frame, tetapi teks di DOM hanya
  * diubah kalau isinya berubah. Mengubah DOM 60 kali per detik padahal isinya sama hanya
@@ -90,11 +91,10 @@ export class Hud {
   /** Menyamakan isi HUD dengan state terbaru. */
   update(state: GameState): void {
     setText(this.timer, state.phase === "ended" ? "Selesai" : formatTimeLeft(state));
-    const aliveCount = state.players.filter((player) => player.status === "alive").length;
-    setText(this.alive, `Hidup ${aliveCount}/${state.players.length}`);
+    setText(this.alive, state.mode === "thr" ? describeLeader(state) : describeAlive(state));
     this.playerStats.forEach((element, index) => {
       const player = state.players[index];
-      setText(element, player === undefined ? "" : describePlayer(player));
+      setText(element, player === undefined ? "" : describePlayer(player, state.mode));
     });
   }
 }
@@ -111,13 +111,36 @@ function formatTimeLeft(state: GameState): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Jumlah pemain hidup, misalnya "Hidup 5/8". */
+function describeAlive(state: GameState): string {
+  const aliveCount = state.players.filter((player) => player.status === "alive").length;
+  return `Hidup ${aliveCount}/${state.players.length}`;
+}
+
+/**
+ * Pemegang amplop terbanyak di mode THR, misalnya "Terbanyak P3: 12" atau "Terbanyak P1,
+ * P4: 5" kalau seri. Sebelum ada yang punya amplop: "Belum ada amplop".
+ */
+function describeLeader(state: GameState): string {
+  const best = Math.max(0, ...state.players.map((player) => player.envelopes));
+  if (best === 0) {
+    return "Belum ada amplop";
+  }
+  const leaders = state.players.filter((player) => player.envelopes === best).map((player) => `P${player.id + 1}`);
+  return `Terbanyak ${leaders.join(", ")}: ${best}`;
+}
+
 /**
  * Ringkasan satu pemain. Kecepatan diubah kembali ke petak per detik:
- * 100 unit/tick x 60 / 1200 = 5.
+ * 100 unit/tick x 60 / 1200 = 5. Di mode THR jumlah amplop ditulis paling depan, dan
+ * pemain gosong menampilkan hitung mundur muncul kembali (riseTicks 100 -> "muncul 2").
  */
-function describePlayer(player: PlayerState): string {
-  const label = `P${player.id + 1}`;
+function describePlayer(player: PlayerState, mode: GameMode): string {
+  const label = mode === "thr" ? `P${player.id + 1}  Amplop ${player.envelopes}` : `P${player.id + 1}`;
   if (player.status === "burned") {
+    if (mode === "thr") {
+      return `${label}  gosong, muncul ${Math.ceil(player.riseTicks / TICKS_PER_SECOND)}`;
+    }
     return `${label} gosong`;
   }
   if (player.status === "pocong") {

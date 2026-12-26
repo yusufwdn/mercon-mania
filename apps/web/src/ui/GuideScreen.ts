@@ -78,9 +78,17 @@ export class GuideScreen {
     this.content.replaceChildren(
       section("Tujuan", [
         paragraph(
-          "Jadi yang terakhir bertahan. Taruh mercon untuk menghancurkan kardus dan menjebak lawan. " +
+          "Taruh mercon untuk menghancurkan kardus dan menjebak lawan. " +
             "Ledakan menyebar lurus ke empat arah dan berhenti di tembok atau kardus. " +
             "Mercon yang kena ledakan ikut meledak.",
+        ),
+        modeItem("Bertahan Hidup", settings.mode === "survival", "Jadi yang terakhir bertahan."),
+        modeItem(
+          "THR",
+          settings.mode === "thr",
+          "Kumpulkan amplop THR terbanyak sampai waktu habis. Amplop keluar dari kardus yang hancur " +
+            "(kardus berisi power-up tidak berisi amplop). Yang gosong menumpahkan separuh amplopnya ke " +
+            "petak sekitar, lalu muncul lagi di titik awalnya 3 detik kemudian, kebal 2 detik (badannya berkedip).",
         ),
       ]),
       section("Tombol", [
@@ -103,10 +111,10 @@ export class GuideScreen {
       section("Twist", [
         twistItem(
           "Pocong",
-          settings.pocong,
+          settings.pocong && settings.mode !== "thr",
           "Yang gosong bangkit 2 detik kemudian jadi pocong tembus pandang. Pocong tidak bisa mati lagi " +
             "dan tidak bisa mengambil power-up, tapi bisa menaruh cabe rawit (ledakan 1 petak, jeda 8 detik). " +
-            "Pocong tidak dihitung sebagai yang bertahan.",
+            "Pocong tidak dihitung sebagai yang bertahan. Tidak dipakai di mode THR.",
         ),
         twistItem(
           "Lemparan penonton",
@@ -148,8 +156,11 @@ export class GuideScreen {
  */
 function describeScoring(settings: RoundSettings): string {
   const timeUp =
-    `Ronde selesai saat tinggal satu yang hidup, atau saat waktu ${formatDuration(settings.roundSeconds)} habis. ` +
-    "Waktu habis dengan satu yang hidup dihitung menang; dengan beberapa yang hidup, atau semua gosong, dihitung seri.";
+    settings.mode === "thr"
+      ? `Ronde THR selalu berjalan sampai waktu ${formatDuration(settings.roundSeconds)} habis. ` +
+        "Pemegang amplop terbanyak menang ronde itu; kalau terbanyaknya sama, dihitung seri."
+      : `Ronde selesai saat tinggal satu yang hidup, atau saat waktu ${formatDuration(settings.roundSeconds)} habis. ` +
+        "Waktu habis dengan satu yang hidup dihitung menang; dengan beberapa yang hidup, atau semua gosong, dihitung seri.";
   if (settings.totalRounds === 1) {
     return `Satu ronde: pemenangnya langsung juara. Kalau seri, ada ronde penentuan. ${timeUp}`;
   }
@@ -240,6 +251,14 @@ function bombTierItem(style: BombTierStyle): HTMLElement {
 }
 
 /** Twist dengan tanda apakah sedang menyala di pengaturan sekarang. */
+/** Satu mode permainan dengan tanda "PAKAI" kalau mode itu yang dipilih di Atur ronde. */
+function modeItem(name: string, selected: boolean, text: string): HTMLElement {
+  const icon = document.createElement("span");
+  icon.className = selected ? "guide-twist on" : "guide-twist";
+  icon.textContent = selected ? "PAKAI" : "-";
+  return guideItem(icon, name, text);
+}
+
 function twistItem(name: string, enabled: boolean, text: string): HTMLElement {
   const icon = document.createElement("span");
   icon.className = enabled ? "guide-twist on" : "guide-twist";

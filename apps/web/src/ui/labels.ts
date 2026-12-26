@@ -22,6 +22,9 @@ export const HAZARD_TEXT: Readonly<Record<HazardKind, { intro: string; warning: 
   },
 };
 
+/** Keterangan mode THR di banner awal ronde. */
+export const THR_INTRO = "Kumpulkan amplop THR sebanyak-banyaknya";
+
 /**
  * Nama pemain di HUD dan layar hasil. Pemain keyboard selalu di slot depan (id 0 dan 1),
  * jadi pemain dengan id >= jumlah manusia adalah bot.

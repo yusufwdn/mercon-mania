@@ -83,6 +83,12 @@ function describeEvent(
       return { sound: "throwIncoming", pan: columnToPan(event.tileX + 0.5, width) };
     case "pocongRose":
       return { sound: "pocongRose", pan: playerPan(event.playerId, state) };
+    case "playerRespawned":
+      return { sound: "playerRespawned", pan: playerPan(event.playerId, state) };
+    case "envelopeCollected":
+      return { sound: "envelopeCollected", pan: columnToPan(event.tileX + 0.5, width) };
+    case "envelopesSpilled":
+      return { sound: "envelopesSpilled", pan: columnToPan(event.tileX + 0.5, width) };
     case "roundEnded":
       return { sound: "roundEnded", pan: 0 };
     case "bombFizzled":
@@ -96,6 +102,7 @@ function describeEvent(
       return event.kind === "blackout" ? { sound: "powerOn", pan: 0 } : null;
     case "powerUpSpawned":
     case "powerUpDestroyed":
+    case "envelopeSpawned":
       // Selalu muncul bersamaan dengan kardus pecah atau ledakan, yang sudah bersuara.
       return null;
   }

@@ -56,6 +56,12 @@ describe("applyUrlOverrides", () => {
     expect(applyUrlOverrides({ ...DEFAULT_SETTINGS, arenaHazards: false }, "?hazards=1").arenaHazards).toBe(true);
     expect(applyUrlOverrides(DEFAULT_SETTINGS, "?hazards=yes").arenaHazards).toBe(true);
   });
+
+  it("picks the mode with ?mode=thr or bertahan", () => {
+    expect(applyUrlOverrides(DEFAULT_SETTINGS, "?mode=thr").mode).toBe("thr");
+    expect(applyUrlOverrides({ ...DEFAULT_SETTINGS, mode: "thr" }, "?mode=bertahan").mode).toBe("survival");
+    expect(applyUrlOverrides(DEFAULT_SETTINGS, "?mode=bola").mode).toBe("survival");
+  });
 });
 
 describe("matchConfigFor", () => {
@@ -64,6 +70,13 @@ describe("matchConfigFor", () => {
     expect(config.rules).toEqual({ pocong: false, spectatorThrows: true, arenaHazards: true });
     expect(config.powerUpDropChance).toBe(0.45);
     expect(config.roundSeconds).toBe(180);
+    expect(config.mode).toBe("survival");
+  });
+
+  it("passes the THR mode on, and keeps a saved mode", () => {
+    expect(matchConfigFor({ ...DEFAULT_SETTINGS, mode: "thr" }, 1).mode).toBe("thr");
+    expect(parseSettings({ mode: "thr" }).mode).toBe("thr");
+    expect(parseSettings({ mode: "bola" }).mode).toBe("survival");
   });
 });
 
@@ -87,5 +100,11 @@ describe("describeSettings", () => {
       "peta acak  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  pocong + lemparan penonton + bahaya arena",
     );
     expect(formatDuration(70)).toBe("1:10");
+  });
+
+  it("names the THR mode and leaves out the pocong it does not use", () => {
+    expect(describeSettings({ ...DEFAULT_SETTINGS, mode: "thr", map: "lapangan" })).toBe(
+      "THR di Lapangan  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  lemparan penonton + bahaya arena",
+    );
   });
 });

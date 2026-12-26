@@ -1,4 +1,4 @@
-import { winsNeeded, type BotDifficulty } from "@mercon-mania/game";
+import { winsNeeded, type BotDifficulty, type GameMode } from "@mercon-mania/game";
 import {
   DEFAULT_SETTINGS,
   DIFFICULTY_CHOICES,
@@ -7,6 +7,8 @@ import {
   HUMAN_COUNT_CHOICES,
   MAP_CHOICES,
   mapChoiceLabel,
+  MODE_CHOICES,
+  MODE_LABELS,
   PLAYER_COUNT_CHOICES,
   POWER_UP_CHOICES,
   ROUND_SECONDS_CHOICES,
@@ -26,7 +28,7 @@ interface Choice<T> {
 
 /**
  * Layar Atur ronde: satu baris per pengaturan, setiap baris berisi tombol-tombol pilihan.
- * Mode tampil tapi terkunci sampai mode THR selesai.
+ * Di mode THR, baris Pocong diganti keterangan bahwa pocong tidak dipakai.
  *
  * Dibuat sekali dari main.ts. Setiap perubahan langsung disimpan ke localStorage, seperti
  * layar Ganti baju. Esc atau tombol Selesai mencatat permintaan kembali
@@ -119,7 +121,13 @@ export class SettingsScreen {
         s.map,
         (map) => ({ ...s, map }),
       ),
-      lockedRow("Mode", "Bertahan Hidup", "mode THR menyusul di langkah berikutnya"),
+      this.choiceRow<GameMode>(
+        "Mode",
+        MODE_CHOICES.map((mode) => ({ text: MODE_LABELS[mode], value: mode })),
+        s.mode,
+        (mode) => ({ ...s, mode }),
+        s.mode === "thr" ? "amplop terbanyak saat waktu habis menang" : "yang terakhir hidup menang",
+      ),
       this.choiceRow<number>(
         "Pemain keyboard",
         HUMAN_COUNT_CHOICES.map((count) => ({ text: count === 1 ? "1 (WASD)" : "2 (+ panah)", value: count })),
@@ -158,7 +166,9 @@ export class SettingsScreen {
         s.powerUps,
         (powerUps) => ({ ...s, powerUps }),
       ),
-      this.choiceRow<boolean>("Pocong", onOff, s.pocong, (pocong) => ({ ...s, pocong }), "yang gosong bangkit jadi pocong"),
+      s.mode === "thr"
+        ? lockedRow("Pocong", "Tidak dipakai", "di THR yang gosong muncul kembali")
+        : this.choiceRow<boolean>("Pocong", onOff, s.pocong, (pocong) => ({ ...s, pocong }), "yang gosong bangkit jadi pocong"),
       this.choiceRow<boolean>(
         "Lemparan penonton",
         onOff,

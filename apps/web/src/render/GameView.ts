@@ -21,6 +21,7 @@ import {
   tileIndex,
   type BombState,
   type Direction,
+  type EnvelopeState,
   type FlameState,
   type GameEvent,
   type GameState,
@@ -50,6 +51,7 @@ import { SpectatorCrowd } from "./surroundings/SpectatorCrowd";
 import { planSurroundings, streetRect } from "./surroundings/surroundingsPlan";
 import { buildThemedSurroundings } from "./surroundings/buildThemedSurroundings";
 import { HazardView, type SceneLighting } from "./hazards/HazardView";
+import { buildEnvelopePile, type EnvelopePileModel } from "./envelopeModel";
 
 /**
  * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
@@ -85,6 +87,10 @@ interface ThrowModel {
 
 /** Lama animasi pocong muncul dari tanah. */
 const POCONG_RISE_MS = 400;
+/** Lama animasi tumpukan amplop muncul (membesar dengan sedikit memantul). */
+const ENVELOPE_POP_MS = 250;
+/** Lama satu kedipan pemain THR yang masih kebal: terlihat sekian ms, hilang sekian ms. */
+const INVULNERABLE_BLINK_MS = 90;
 
 /**
  * Rotasi karakter (sumbu y, radian) untuk setiap arah hadap. Model menghadap +z (ke arah
@@ -142,6 +148,8 @@ export class GameView {
   private readonly throws = new Map<number, ThrowModel>();
   /** Power-up per kunci "indeksPetak:jenis". */
   private readonly powerUps = new Map<string, PowerUpModel>();
+  /** Tumpukan amplop THR per indeks petak, beserta waktu (ms) model itu dibuat. */
+  private readonly envelopes = new Map<number, { model: EnvelopePileModel; bornMs: number }>();
   /** Waktu (ms) saat setiap pemain terlihat gosong, untuk menghilangkannya setelahnya. */
   private readonly burnedAtMs = new Map<number, number>();
   /** Kampung dan penonton di luar arena. Ikut matchRoot, jadi dilepas bersama ronde. */
@@ -255,6 +263,11 @@ export class GameView {
     this.surroundings?.animate(timeMs);
     this.crowd?.animate(timeMs);
     current.players.forEach((player, index) => {
+      if (player.status !== "burned" && this.burnedAtMs.has(player.id)) {
+        // Hidup lagi setelah gosong (muncul kembali di mode THR): pakai karakter baru yang
+        // belum dihitamkan.
+        this.restoreCharacter(player.id);
+      }
       const character = this.characters[index];
       const marker = this.markers[index];
       if (character === undefined || marker === undefined) {
@@ -276,18 +289,24 @@ export class GameView {
         marker.position.set(pocong.position.x, 0, pocong.position.z);
         return;
       }
-      if (current.phase === "ended") {
+      if (current.phase === "ended" && isCelebrating(current, player)) {
         celebrate(character, player, timeMs);
       } else {
-        const before = previous.players[index] ?? player;
-        placeCharacter(character, before, player, alpha, timeMs);
+        // Tanpa interpolasi dari tempat gosong ke titik muncul: mulai dari posisi sekarang.
+        const earlier = previous.players[index];
+        const before = earlier !== undefined && earlier.status === "alive" ? earlier : player;
+        placeCharacter(character, before, player, current.phase === "ended" ? 1 : alpha, timeMs);
       }
+      // Kebal setelah muncul kembali: karakter berkedip, penanda tetap terlihat.
+      character.visible = player.invulnerableTicks === 0 || Math.floor(timeMs / INVULNERABLE_BLINK_MS) % 2 === 0;
+      marker.visible = true;
       // Penanda mengikuti posisi karakter di lantai, tanpa ikut membal.
       marker.position.set(character.position.x, 0, character.position.z);
     });
     this.syncBombs(current.bombs, timeMs);
     this.syncFlames(current.flames, timeMs);
     this.syncPowerUps(current.powerUps, timeMs);
+    this.syncEnvelopes(current.envelopes, timeMs);
     this.syncThrows(current.incomingThrows, previous.tick + alpha, timeMs);
     this.hazardView?.update(current, previous.tick + alpha, timeMs);
     this.renderer.render(this.scene, this.camera);
@@ -346,6 +365,25 @@ export class GameView {
     this.pocongs[player.id] = pocong;
     this.roseAtMs.set(player.id, timeMs);
     return pocong;
+  }
+
+  /**
+   * Mengganti karakter pemain `playerId` dengan karakter baru dari bajunya, setelah
+   * karakter lama dihitamkan saat gosong. Dipanggil draw() di frame pertama pemain hidup
+   * lagi. Array `characters` diubah di tempat, karena HazardView memegang array yang sama.
+   */
+  private restoreCharacter(playerId: number): void {
+    const old = this.characters[playerId];
+    const look = this.looks[playerId];
+    if (old === undefined || look === undefined) {
+      throw new Error(`Cannot restore character ${playerId}: it was never built`);
+    }
+    const fresh = buildCharacter(look);
+    old.parent?.add(fresh);
+    old.removeFromParent();
+    disposeObjectTree(old);
+    this.characters[playerId] = fresh;
+    this.burnedAtMs.delete(playerId);
   }
 
   /**
@@ -499,6 +537,40 @@ export class GameView {
     }
   }
 
+  /**
+   * Menyamakan tumpukan amplop THR dengan state. Tumpukan yang isinya berubah (bertambah
+   * dari amplop tumpahan) dibuat ulang. Tumpukan baru muncul dengan animasi membesar.
+   */
+  private syncEnvelopes(envelopes: readonly EnvelopeState[], timeMs: number): void {
+    const active = new Set<number>();
+    for (const envelope of envelopes) {
+      const index = tileIndex(this.mapWidth, envelope.tileX, envelope.tileY);
+      active.add(index);
+      let entry = this.envelopes.get(index);
+      if (entry !== undefined && entry.model.amount !== envelope.amount) {
+        entry.model.group.removeFromParent();
+        entry = undefined;
+      }
+      if (entry === undefined) {
+        const model = buildEnvelopePile(envelope.amount);
+        model.group.position.set(envelope.tileX, 0, envelope.tileY);
+        this.effectsRoot.add(model.group);
+        entry = { model, bornMs: timeMs };
+        this.envelopes.set(index, entry);
+      }
+      const { stack, group } = entry.model;
+      stack.rotation.y = timeMs * 0.0015 + index;
+      stack.position.y = 0.3 + Math.sin(timeMs * 0.004 + index) * 0.04;
+      group.scale.setScalar(popScale((timeMs - entry.bornMs) / ENVELOPE_POP_MS));
+    }
+    for (const [index, entry] of this.envelopes) {
+      if (!active.has(index)) {
+        entry.model.group.removeFromParent();
+        this.envelopes.delete(index);
+      }
+    }
+  }
+
   /** Menghapus semua efek dari tampilan (tanpa dispose, lihat effectsRoot). */
   private clearEffects(): void {
     this.effectsRoot.clear();
@@ -506,6 +578,7 @@ export class GameView {
     this.bombs.clear();
     this.flames.clear();
     this.powerUps.clear();
+    this.envelopes.clear();
   }
 
   /**
@@ -663,6 +736,30 @@ function placePocong(
   pocong.rotation.z = isMoving ? 0 : Math.sin(timeMs * 0.003 + after.id) * 0.06;
   const grow = 0.3 + rise * 0.7;
   pocong.scale.set(grow * (1 + squash * 0.12), grow * (1 - squash * 0.15), grow * (1 + squash * 0.12));
+}
+
+/**
+ * Siapa yang merayakan setelah ronde selesai. Mode THR: pemegang amplop terbanyak (kalau
+ * ada yang punya amplop). Bertahan Hidup: semua yang masih hidup.
+ */
+function isCelebrating(state: GameState, player: PlayerState): boolean {
+  const result = state.result;
+  if (result?.reason === "mostEnvelopes") {
+    return player.envelopes > 0 && result.leaderIds.includes(player.id);
+  }
+  return true;
+}
+
+/**
+ * Skala animasi muncul: dari 0 membesar sampai sedikit lewat 1, lalu kembali ke 1.
+ * `progress` 0 = baru muncul, 1 = selesai. Contoh: 0,5 -> 0,85; 0,8 -> 1,08; 1 -> 1.
+ */
+function popScale(progress: number): number {
+  if (progress >= 1) {
+    return 1;
+  }
+  const t = Math.max(0, progress);
+  return t < 0.7 ? (t / 0.7) * 1.1 : 1.1 - ((t - 0.7) / 0.3) * 0.1;
 }
 
 function celebrate(character: Group, player: PlayerState, timeMs: number): void {

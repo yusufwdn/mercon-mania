@@ -58,13 +58,14 @@ export class ResultOverlay {
   show(result: RoundResult, humanCount: number, series: SeriesState): void {
     const round = describeResult(result, humanCount);
     const champion = seriesChampion(series);
+    const tally = envelopeTally(result, humanCount);
     if (champion === null) {
       this.setTitle(round.text, round.color);
-      this.subtitle.textContent = "";
+      this.subtitle.textContent = tally;
       this.hint.textContent = `Spasi atau Enter: ${roundLabel(series).toLowerCase()}  |  Esc: menu`;
     } else {
       this.setTitle(`${playerLabel(champion, humanCount)} juara!`, playerColor(champion));
-      this.subtitle.textContent = round.text;
+      this.subtitle.textContent = tally === "" ? round.text : `${round.text}  ${tally}`;
       this.hint.textContent = "Spasi atau Enter: main lagi dari awal  |  Esc: menu";
     }
     this.renderStandings(series, humanCount, champion);
@@ -139,7 +140,44 @@ function describeResult(result: RoundResult, humanCount: number): { text: string
           : `Waktu habis! Seri: ${names}.`;
       return { text, color: "#ffd166" };
     }
+    case "mostEnvelopes":
+      return describeEnvelopeResult(result.leaderIds, result.envelopes, humanCount);
   }
+}
+
+/**
+ * Judul hasil mode THR. Contoh: pemimpin [2] dengan 14 amplop -> "P3 (bot) menang! 14
+ * amplop"; pemimpin [0, 2] dengan 9 -> "Seri! P1, P3 (bot) sama-sama 9 amplop".
+ */
+function describeEnvelopeResult(
+  leaderIds: readonly number[],
+  envelopes: readonly number[],
+  humanCount: number,
+): { text: string; color: string } {
+  const best = Math.max(0, ...envelopes);
+  const winner = leaderIds.length === 1 ? leaderIds[0] : undefined;
+  if (winner !== undefined) {
+    return { text: `${playerLabel(winner, humanCount)} menang! ${best} amplop`, color: playerColor(winner) };
+  }
+  if (best === 0) {
+    return { text: "Seri! Tidak ada yang dapat amplop.", color: "#ffd166" };
+  }
+  const names = leaderIds.map((id) => playerLabel(id, humanCount)).join(", ");
+  return { text: `Seri! ${names} sama-sama ${best} amplop.`, color: "#ffd166" };
+}
+
+/**
+ * Perolehan amplop semua pemain di mode THR, urut dari yang terbanyak, misalnya
+ * "Amplop: P3 (bot) 14, P1 9, P2 (bot) 3". String kosong untuk hasil mode lain.
+ */
+function envelopeTally(result: RoundResult, humanCount: number): string {
+  if (result.reason !== "mostEnvelopes") {
+    return "";
+  }
+  const entries = result.envelopes
+    .map((count, playerId) => ({ count, playerId }))
+    .sort((a, b) => b.count - a.count || a.playerId - b.playerId);
+  return `Amplop: ${entries.map((entry) => `${playerLabel(entry.playerId, humanCount)} ${entry.count}`).join(", ")}`;
 }
 
 /** Warna slot pemain dalam format CSS, sama dengan cincin di bawah kakinya. */

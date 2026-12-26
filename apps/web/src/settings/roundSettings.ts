@@ -1,4 +1,12 @@
-import { MAP_CONFIGS, mapConfigById, type BotDifficulty, type MapConfig, type MapId, type MatchConfig } from "@mercon-mania/game";
+import {
+  MAP_CONFIGS,
+  mapConfigById,
+  type BotDifficulty,
+  type GameMode,
+  type MapConfig,
+  type MapId,
+  type MatchConfig,
+} from "@mercon-mania/game";
 
 // Pengaturan ronde lokal (docs/design/game-design.md Bagian 10): diatur di layar Atur
 // ronde, disimpan di browser (settingsStorage.ts), dan bisa ditimpa lewat URL untuk dev
@@ -13,17 +21,20 @@ export type MapChoice = MapId | "acak";
 /**
  * Semua pengaturan ronde lokal.
  * - map: peta yang dimainkan, atau "acak" setiap ronde.
+ * - mode: Bertahan Hidup atau THR.
  * - humanCount: pemain keyboard, 1 atau 2. Selalu di slot depan (P1, P2).
  * - playerCount: jumlah pemain total; slot setelah pemain keyboard diisi bot.
  * - botDifficulty: level semua bot.
  * - roundSeconds: durasi satu ronde.
  * - totalRounds: jumlah ronde dalam satu rangkaian (skor best-of, series.ts di game).
  * - powerUps: frekuensi power-up.
- * - pocong, spectatorThrows: twist yang menyala.
+ * - pocong, spectatorThrows: twist yang menyala. Pocong tidak dipakai di mode THR walau
+ *   menyala di sini (keputusan v0.4 6A); pilihannya tetap disimpan untuk Bertahan Hidup.
  * - arenaHazards: bahaya arena milik peta (motor, mati lampu, air pasang).
  */
 export interface RoundSettings {
   map: MapChoice;
+  mode: GameMode;
   humanCount: number;
   playerCount: number;
   botDifficulty: BotDifficulty;
@@ -37,6 +48,7 @@ export interface RoundSettings {
 
 export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
   map: "acak",
+  mode: "survival",
   humanCount: 1,
   playerCount: 8,
   botDifficulty: "normal",
@@ -50,6 +62,7 @@ export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
 
 /** Pilihan yang tampil di layar Atur ronde. URL boleh memakai nilai di luar daftar ini. */
 export const MAP_CHOICES: readonly MapChoice[] = [...MAP_CONFIGS.map((config) => config.id), "acak"];
+export const MODE_CHOICES: readonly GameMode[] = ["survival", "thr"];
 export const HUMAN_COUNT_CHOICES = [1, 2] as const;
 export const PLAYER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
 export const DIFFICULTY_CHOICES: readonly BotDifficulty[] = ["easy", "normal", "hard"];
@@ -66,6 +79,12 @@ export const DIFFICULTY_LABELS: Readonly<Record<BotDifficulty, string>> = {
   easy: "mudah",
   normal: "normal",
   hard: "susah",
+};
+
+/** Nama mode untuk ditampilkan. */
+export const MODE_LABELS: Readonly<Record<GameMode, string>> = {
+  survival: "Bertahan Hidup",
+  thr: "THR",
 };
 
 /**
@@ -88,6 +107,7 @@ export function parseSettings(raw: unknown): RoundSettings {
   const data = typeof raw === "object" && raw !== null ? (raw as Record<string, unknown>) : {};
   const settings: RoundSettings = {
     map: pickFrom(data.map, MAP_CHOICES, DEFAULT_SETTINGS.map),
+    mode: pickFrom(data.mode, MODE_CHOICES, DEFAULT_SETTINGS.mode),
     humanCount: pickFrom(data.humanCount, HUMAN_COUNT_CHOICES, DEFAULT_SETTINGS.humanCount),
     playerCount: pickFrom(data.playerCount, PLAYER_COUNT_CHOICES, DEFAULT_SETTINGS.playerCount),
     botDifficulty: pickFrom(data.botDifficulty, DIFFICULTY_CHOICES, DEFAULT_SETTINGS.botDifficulty),
@@ -146,23 +166,26 @@ export function matchConfigFor(settings: RoundSettings, seed: number): MatchConf
       arenaHazards: settings.arenaHazards,
     },
     powerUpDropChance: POWER_UP_CHANCES[settings.powerUps],
+    mode: settings.mode,
   };
 }
 
 /**
  * Ringkasan untuk layar judul, misalnya "1 pemain lawan 7 bot normal  |  3 ronde x 3 menit".
+ * Mode THR ditulis di depan nama peta, dan pocong tidak disebut karena tidak dipakai.
  */
 export function describeSettings(settings: RoundSettings): string {
   const botCount = settings.playerCount - settings.humanCount;
   const opponents = botCount > 0 ? ` lawan ${botCount} bot ${DIFFICULTY_LABELS[settings.botDifficulty]}` : "";
   const twists = [
-    settings.pocong ? "pocong" : "",
+    settings.pocong && settings.mode !== "thr" ? "pocong" : "",
     settings.spectatorThrows ? "lemparan penonton" : "",
     settings.arenaHazards ? "bahaya arena" : "",
   ]
     .filter((name) => name !== "")
     .join(" + ");
-  const map = settings.map === "acak" ? "peta acak" : mapConfigById(settings.map).name;
+  const mapName = settings.map === "acak" ? "peta acak" : mapConfigById(settings.map).name;
+  const map = settings.mode === "thr" ? `THR di ${mapName}` : mapName;
   return [
     map,
     `${settings.humanCount} pemain${opponents}`,

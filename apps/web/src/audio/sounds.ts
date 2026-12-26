@@ -19,7 +19,10 @@ export type EffectSoundName =
   | "lightsFlicker"
   | "powerDown"
   | "powerOn"
-  | "waterRising";
+  | "waterRising"
+  | "envelopeCollected"
+  | "envelopesSpilled"
+  | "playerRespawned";
 
 /** Suara latar suasana malam takbiran, dimainkan AmbientScheduler. */
 export type AmbientSoundName = "cricket" | "crowdMurmur" | "crowdChatter" | "distantBedug" | "distantFirecrackers";
@@ -189,6 +192,54 @@ function powerUpCollected(target: SoundTarget): void {
       delaySec: index * 0.07,
     });
   });
+}
+
+/**
+ * Ambil amplop THR: kertas disambar (desis pendek berpita tinggi) lalu "cring" dua nada
+ * seperti uang receh. Lebih pendek dari suara power-up, karena amplop jauh lebih sering
+ * diambil.
+ */
+function envelopeCollected(target: SoundTarget, intensity: number): void {
+  playNoise(target, { filter: "bandpass", startHz: 4200, endHz: 2600, durationSec: 0.07, volume: 0.18, q: 1.2 });
+  const base = vary(1760, 0.03);
+  playTone(target, { wave: "sine", startHz: base, endHz: base, durationSec: 0.12, volume: 0.22, delaySec: 0.04 });
+  playTone(target, {
+    wave: "sine",
+    startHz: base * 1.5,
+    endHz: base * 1.5,
+    durationSec: 0.22,
+    volume: Math.min(0.2 + intensity * 0.03, 0.32),
+    delaySec: 0.1,
+  });
+}
+
+/**
+ * Amplop tumpah: beberapa kibasan kertas berhamburan lalu nada receh yang turun, tanda
+ * ada yang hilang. Jumlah kibasan ikut intensity (pemain yang gosong bersamaan).
+ */
+function envelopesSpilled(target: SoundTarget, intensity: number): void {
+  const flutters = Math.min(4 + intensity * 2, 10);
+  for (let i = 0; i < flutters; i++) {
+    playNoise(target, {
+      filter: "bandpass",
+      startHz: vary(3000, 0.25),
+      endHz: vary(1800, 0.25),
+      durationSec: 0.06,
+      volume: vary(0.12, 0.3),
+      q: 1.5,
+      delaySec: 0.05 + i * vary(0.045, 0.4),
+    });
+  }
+  [1568, 1319, 1047].forEach((hz, index) => {
+    playTone(target, { wave: "triangle", startHz: hz, endHz: hz * 0.97, durationSec: 0.14, volume: 0.16, delaySec: 0.12 + index * 0.08 });
+  });
+}
+
+/** Muncul kembali di mode THR: sapuan naik yang berkilau, seperti "plung" keluar dari tanah. */
+function playerRespawned(target: SoundTarget): void {
+  playTone(target, { wave: "sine", startHz: 260, endHz: 780, durationSec: 0.25, volume: 0.25, attackSec: 0.02 });
+  playTone(target, { wave: "triangle", startHz: 1568, endHz: 2093, durationSec: 0.2, volume: 0.12, delaySec: 0.18 });
+  playNoise(target, { filter: "highpass", startHz: 5000, endHz: 8000, durationSec: 0.3, volume: 0.05, attackSec: 0.1, delaySec: 0.1 });
 }
 
 /** Satu pukulan bedug: dentum rendah, kulit yang bergetar, dan "dug" di awal. */
@@ -397,6 +448,9 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   powerDown,
   powerOn,
   waterRising,
+  envelopeCollected,
+  envelopesSpilled,
+  playerRespawned,
   cricket,
   crowdMurmur,
   crowdChatter,
@@ -423,6 +477,9 @@ export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   powerDown: "Mati lampu",
   powerOn: "Lampu menyala lagi",
   waterRising: "Air pasang",
+  envelopeCollected: "Ambil amplop THR",
+  envelopesSpilled: "Amplop tumpah",
+  playerRespawned: "Muncul kembali (THR)",
   cricket: "Jangkrik",
   crowdMurmur: "Dengung keramaian",
   crowdChatter: "Obrolan samar",
