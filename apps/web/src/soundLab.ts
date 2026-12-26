@@ -1,6 +1,7 @@
 import { AmbientScheduler } from "./audio/AmbientScheduler";
 import { AudioEngine, type SpatialMode } from "./audio/AudioEngine";
 import { SoundBank } from "./audio/SoundBank";
+import { loadSoundFiles } from "./audio/soundLibrary";
 import { SOUND_LABELS, type EffectSoundName, type SoundName } from "./audio/sounds";
 
 // Titik masuk sound-lab.html: halaman dev untuk mendengar, membandingkan, dan menyetel
@@ -25,6 +26,9 @@ const EFFECT_SOUNDS: readonly EffectSoundName[] = [
   "powerDown",
   "powerOn",
   "waterRising",
+  "envelopeCollected",
+  "envelopesSpilled",
+  "playerRespawned",
 ];
 
 /** Jeda antar ledakan saat "sapu kiri -> kanan". */
@@ -60,11 +64,19 @@ function requireElement(id: string): HTMLElement {
 
 /**
  * Membuka audio di interaksi pertama, dan M untuk mute. Listener dipasang di fase capture
- * supaya unlock() jalan sebelum listener tombol memainkan suara.
+ * supaya unlock() jalan sebelum listener tombol memainkan suara. Saat pertama dibuka, file
+ * efek suara dari assets/sounds dimuat, sama seperti di game.
  */
 function wireUnlockAndMute(): void {
+  let filesRequested = false;
   const unlock = (): void => {
     engine.unlock();
+    if (!filesRequested) {
+      filesRequested = true;
+      void loadSoundFiles(bank).then((count) => {
+        fileMessage.textContent = `${count} suara memakai file dari apps/web/src/assets/sounds.`;
+      });
+    }
     // resume() selesai sedikit kemudian, jadi status diperbarui setelah jeda pendek.
     window.setTimeout(updateStatus, 100);
   };

@@ -3,13 +3,14 @@ import { AmbientScheduler } from "./AmbientScheduler";
 import { AudioEngine } from "./AudioEngine";
 import { eventsToCues } from "./soundCues";
 import { SoundBank } from "./SoundBank";
+import { loadSoundFiles } from "./soundLibrary";
 
 /**
  * Semua urusan suara di dalam game, dirangkai jadi satu supaya main.ts cukup memanggil
  * handleEvents() setiap frame.
  *
- * - Membuka audio di tombol atau klik pertama (aturan autoplay browser), lalu menyalakan
- *   suasana malam.
+ * - Membuka audio di tombol atau klik pertama (aturan autoplay browser), memuat file
+ *   efek suara yang ada di assets/sounds (soundLibrary.ts), lalu menyalakan suasana malam.
  * - Tombol M: mute atau nyalakan lagi. Keadaannya dikirim ke `onMuteChange` (untuk HUD).
  * - handleEvents(): event game -> eventsToCues() -> SoundBank.
  *
@@ -20,6 +21,7 @@ export class AudioDirector {
   private readonly engine = new AudioEngine();
   private readonly bank = new SoundBank(this.engine);
   private readonly ambient = new AmbientScheduler((sound, pan) => this.bank.play(sound, { pan }));
+  private filesRequested = false;
 
   /**
    * Input: window untuk listener keyboard dan mouse, dan callback yang dipanggil setiap
@@ -48,6 +50,12 @@ export class AudioDirector {
 
   private unlock(): void {
     this.engine.unlock();
+    if (!this.filesRequested) {
+      // Sekali saja. loadSoundFiles tidak pernah melempar Error, jadi hasilnya boleh tidak ditunggu:
+      // suara yang filenya belum selesai dimuat berbunyi dengan sintesis dulu.
+      this.filesRequested = true;
+      void loadSoundFiles(this.bank);
+    }
     this.ambient.start();
   }
 }

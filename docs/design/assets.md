@@ -121,7 +121,7 @@ wajah hitam), pocong.
 | Ikon Sepatu Lebaran | Ikon 256 x 256 | Tahap seni | |
 | Ikon Sandal Jepit | Ikon 256 x 256 | Tahap seni | v0.3 memakai bentuk kode (sol dan tali V) |
 | Penanda Lemparan Penonton | Bentuk kode (cincin merah berkedip) | v0.3 | Selesai, tidak butuh aset |
-| Amplop THR | Ikon 256 x 256 | v0.4 | |
+| Amplop THR | Bentuk kode (amplop hijau, pita emas, segel merah) | v0.4 | Tumpukan di lantai sampai 4 lembar. Ikon 256 x 256 untuk HUD di tahap seni |
 
 Di v0.1 api dan asap boleh berupa bentuk sederhana yang digambar kode.
 
@@ -148,24 +148,55 @@ ui_logo.png
 
 ## 9. Audio
 
-v0.1 memakai suara sintesis dari kode (ADR-0008), belum ada file audio. Sumber file
-(pustaka CC0 atau generator efek suara) ditentukan di tahap seni. Sebelum file masuk repo,
-pastikan lisensinya mengizinkan dipakai dan didistribusikan bersama game.
+Semua suara mulai sebagai sintesis dari kode (ADR-0008). Satu per satu bisa diganti file:
+taruh file bernama persis seperti nama suara di `SoundBank` di folder
+`apps/web/src/assets/sounds/`, misalnya `explosion.mp3`, lalu muat ulang halaman. Suara
+yang belum punya file tetap memakai sintesis. Nama file salah ketik dicatat di console.
+Aturan nama di Bagian 8 tidak berlaku untuk suara: nama file mengikuti nama suara
+(camelCase) supaya pencocokannya langsung.
 
-| Suara | Nama di `SoundBank` | Versi | Sumber sekarang |
+Format: mp3, ogg, atau wav. Yang aman di semua browser mp3 atau ogg, mono, 44,1 kHz,
+puncak sekitar -3 dB, tanpa jeda senyap di awal file. Sebelum file masuk repo, pastikan
+lisensinya mengizinkan dipakai dan didistribusikan bersama game (cek ketentuan paket
+generator efek suara yang dipakai).
+
+Beda dengan sintesis: file diputar utuh apa adanya. Kejadian sejenis yang digabung
+(misalnya 4 ledakan berantai) tetap satu kali putar, dan kecepatan putarnya diacak plus
+minus 5 persen supaya tidak monoton. Mencoba file tanpa menaruhnya di folder: buka
+`sound-lab.html`, bagian "Ganti dengan file".
+
+Prompt ditulis dalam bahasa Inggris karena generator efek suara umumnya lebih patuh.
+Durasi adalah panjang file yang disarankan.
+
+| Nama file | Kejadian | Durasi | Prompt |
 |---|---|---|---|
-| Taruh mercon dan sumbu mendesis | `bombPlaced` | v0.1 | Sintesis |
-| Ledakan | `explosion` | v0.1 | Sintesis |
-| Kardus hancur | `crateBreak` | v0.1 | Sintesis |
-| Gosong | `playerBurned` | v0.1 | Sintesis |
-| Ambil power-up | `powerUpCollected` | v0.1 | Sintesis |
-| Akhir ronde (bedug) | `roundEnded` | v0.1 | Sintesis |
-| Jangkrik, bedug jauh, mercon tetangga | `cricket`, `distantBedug`, `distantFirecrackers` | v0.1 | Sintesis |
-| Musik latar ronde, musik menu | belum ada | Tahap seni | belum ada |
+| `bombPlaced` | Taruh mercon | 0,8 dtk | small firecracker placed on concrete ground, short thud, then a fuse starts sizzling |
+| `cabePlaced` | Pocong menaruh cabe rawit | 0,6 dtk | tiny comic pop, small object dropped, short fuse fizz, playful |
+| `bombKicked` | Mercon ditendang | 0,4 dtk | quick kick with a rubber sandal, small object sliding on concrete |
+| `throwIncoming` | Penonton melempar mercon | 1,0 dtk | small object whistling through the air, rising then falling pitch, cartoon |
+| `explosion` | Ledakan | 1,2 dtk | loud Indonesian firecracker explosion outdoors at night, sharp crack with short boom and debris |
+| `crateBreak` | Kardus hancur | 0,6 dtk | cardboard box bursting and tearing, paper debris |
+| `playerBurned` | Pemain gosong | 0,8 dtk | cartoon character scorched by fire, quick whoosh and a comic falling groan |
+| `pocongRose` | Pocong bangkit | 1,2 dtk | spooky but cute ghost rising, soft airy whoosh with a wobbly low tone |
+| `powerUpCollected` | Ambil power-up | 0,5 dtk | bright arcade pickup chime, three rising notes |
+| `roundEnded` | Ronde selesai | 1,5 dtk | two hits on a large Indonesian bedug drum, deep and warm |
+| `bombFizzled` | Mercon melempem di air | 0,8 dtk | firecracker fuse extinguished in water, hiss and small splash |
+| `motorHorn` | Peringatan rombongan motor | 1,0 dtk | small motorbike horn beeping twice, a group of bikes approaching |
+| `motorcadePass` | Rombongan motor lewat | 3,0 dtk | group of small motorbikes passing by fast from left to right, revving, festive night |
+| `lightsFlicker` | Peringatan mati lampu | 1,0 dtk | electric buzzing and flickering fluorescent lights, crackle |
+| `powerDown` | Lampu padam | 1,0 dtk | electricity power cut, heavy breaker clunk and fading hum |
+| `powerOn` | Lampu menyala lagi | 0,8 dtk | breaker switched on, lights humming back to life |
+| `waterRising` | Air pasang | 2,5 dtk | river water rising and sloshing against a bank, gentle waves |
+| `envelopeCollected` | Ambil amplop THR | 0,4 dtk | paper envelope snatched quickly, then a bright coin jingle |
+| `envelopesSpilled` | Amplop tumpah | 1,0 dtk | several paper envelopes scattering on the ground, flutter, a few coins dropping |
+| `playerRespawned` | Muncul kembali (THR) | 0,6 dtk | magical pop and rising sparkle, character reappears, cartoon |
+| `cricket` | Suasana: jangkrik | 1,0 dtk | single cricket chirping at night, close, no background |
+| `crowdMurmur` | Suasana: dengung keramaian | 6,0 dtk | distant crowd murmur at a night festival, soft, no clear words, fade in and fade out |
+| `crowdChatter` | Suasana: obrolan samar | 2,0 dtk | muffled people chatting in the distance, unintelligible, outdoor night |
+| `distantBedug` | Suasana: bedug jauh | 2,0 dtk | bedug drum hit far away from a mosque, echo, quiet |
+| `distantFirecrackers` | Suasana: mercon tetangga | 2,0 dtk | string of small firecrackers popping far away in a neighborhood, muffled |
 
-Mencoba file pengganti tanpa mengubah kode: buka `sound-lab.html`, bagian "Ganti dengan
-file". Format yang aman di semua browser: mp3 atau ogg, mono, 44,1 kHz, puncak sekitar
--3 dB, tanpa jeda senyap di awal file.
+Musik latar ronde dan musik menu belum ada, dikerjakan di tahap seni.
 
 Tidak memakai rekaman takbir sebagai efek suara.
 
