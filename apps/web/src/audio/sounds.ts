@@ -5,6 +5,7 @@ import { playNoise, playTone } from "./synth";
 export type EffectSoundName =
   | "bombPlaced"
   | "cabePlaced"
+  | "bombKicked"
   | "explosion"
   | "crateBreak"
   | "playerBurned"
@@ -105,6 +106,21 @@ function cabePlaced(target: SoundTarget): void {
     volume: 0.07,
     attackSec: 0.02,
     delaySec: 0.03,
+  });
+}
+
+/** Mercon ditendang: "plak" sandal jepit (noise pendek dan kering) lalu mercon menggelinding. */
+function bombKicked(target: SoundTarget): void {
+  playNoise(target, { filter: "bandpass", startHz: 1400, endHz: 900, durationSec: 0.05, volume: 0.5, q: 3 });
+  playTone(target, { wave: "triangle", startHz: vary(160, 0.08), endHz: 120, durationSec: 0.06, volume: 0.25 });
+  playNoise(target, {
+    filter: "lowpass",
+    startHz: 700,
+    endHz: 400,
+    durationSec: 0.4,
+    volume: 0.12,
+    attackSec: 0.05,
+    delaySec: 0.05,
   });
 }
 
@@ -227,6 +243,7 @@ function distantFirecrackers(target: SoundTarget): void {
 export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   bombPlaced,
   cabePlaced,
+  bombKicked,
   explosion,
   crateBreak,
   playerBurned,
@@ -242,6 +259,7 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
 export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   bombPlaced: "Mercon ditaruh",
   cabePlaced: "Cabe rawit ditaruh",
+  bombKicked: "Mercon ditendang",
   explosion: "Ledakan",
   crateBreak: "Kardus pecah",
   playerBurned: "Pemain gosong",

@@ -52,7 +52,7 @@ describe("hidden power-ups", () => {
     const ratio = hidden / crates;
     expect(ratio).toBeGreaterThan(POWER_UP_DROP_CHANCE - 0.05);
     expect(ratio).toBeLessThan(POWER_UP_DROP_CHANCE + 0.05);
-    expect([...kinds].sort()).toEqual(["bombs", "range", "speed"]);
+    expect([...kinds].sort()).toEqual(["bombs", "kick", "range", "speed"]);
   });
 });
 

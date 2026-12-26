@@ -63,16 +63,17 @@ describe("eventsToCues", () => {
     expect(cues[0]?.pan).toBeCloseTo(columnToPan(player.x / TILE_UNITS, width));
   });
 
-  it("gives the pocong cabe rawit its own sound, separate from a normal bomb", () => {
+  it("gives the cabe rawit, pocong, and kick their own sounds", () => {
     const events: GameEvent[] = [
       { type: "bombPlaced", bombId: 1, kind: "mercon", tileX: 2, tileY: 1 },
       { type: "bombPlaced", bombId: 2, kind: "cabeRawit", tileX: 6, tileY: 1 },
       { type: "pocongRose", playerId: 1 },
+      { type: "bombKicked", bombId: 1, playerId: 0, direction: "right" },
     ];
 
     const cues = eventsToCues(events, state);
 
-    expect(cues.map((cue) => cue.sound)).toEqual(["bombPlaced", "cabePlaced", "pocongRose"]);
+    expect(cues.map((cue) => cue.sound)).toEqual(["bombPlaced", "cabePlaced", "pocongRose", "bombKicked"]);
   });
 
   it("plays the round end in the middle", () => {

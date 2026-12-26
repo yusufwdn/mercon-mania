@@ -1,4 +1,5 @@
 import { computeBlastArea, FUSE_TICKS, tryPlaceBomb } from "../bombs";
+import { predictBlastTile } from "../kick";
 import { tileIndex, type TilePos } from "../map";
 import { Rng } from "../rng";
 import { NO_INPUT, type BombState, type GameState, type PlayerInput, type PlayerState } from "../state";
@@ -236,8 +237,21 @@ export class Bot {
     this.lastY = me.y;
   }
 
+  /**
+   * Peta bahaya dari daftar mercon (bisa termasuk mercon khayalan). Mercon yang sedang
+   * meluncur dihitung di petak tempat ia diperkirakan meledak (predictBlastTile), bukan
+   * di petaknya sekarang, supaya bot tidak kabur ke arah luncuran mercon.
+   */
   private dangerOf(state: GameState, bombs: readonly BombState[]): DangerMap {
-    return computeDangerMap(state.map, bombs, state.flames, this.settings.understandsChains);
+    const blockers = { bombs, players: state.players, powerUps: state.powerUps };
+    const predicted = bombs.map((bomb) => {
+      if (bomb.slide === null) {
+        return bomb;
+      }
+      const tile = predictBlastTile(state.map, bomb, blockers);
+      return { ...bomb, tileX: tile.x, tileY: tile.y };
+    });
+    return computeDangerMap(state.map, predicted, state.flames, this.settings.understandsChains);
   }
 
   /**
@@ -469,6 +483,8 @@ function imaginedBomb(player: PlayerState): BombState {
     tileY: tile.y,
     fuseTicks: FUSE_TICKS,
     range: player.bombRange,
+    slide: null,
+    slideTicks: 0,
   };
 }
 

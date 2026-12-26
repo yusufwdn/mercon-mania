@@ -60,6 +60,8 @@ export function tryPlaceBomb(
     tileY,
     fuseTicks: FUSE_TICKS,
     range: isPocong ? CABE_RAWIT_RANGE : player.bombRange,
+    slide: null,
+    slideTicks: 0,
   };
 }
 

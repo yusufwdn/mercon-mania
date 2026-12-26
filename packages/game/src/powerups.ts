@@ -6,8 +6,20 @@ import { tilesPerSecondToUnitsPerTick, unitsToTile } from "./units";
 /** Peluang sebuah kardus menyimpan power-up (docs/design/game-design.md Bagian 5). */
 export const POWER_UP_DROP_CHANCE = 0.3;
 
-/** Semua jenis power-up v0.1, peluangnya sama besar. */
-export const POWER_UP_KINDS: readonly PowerUpKind[] = ["range", "bombs", "speed"];
+/** Semua jenis power-up. */
+export const POWER_UP_KINDS: readonly PowerUpKind[] = ["range", "bombs", "speed", "kick"];
+
+/**
+ * Bobot undian jenis power-up. Sandal Jepit hanya berguna sekali (setelah punya, yang
+ * berikutnya tidak berefek), jadi peluangnya dibuat lebih kecil.
+ * Dengan bobot 3, 3, 3, 1: masing-masing 30% dan Sandal Jepit 10%.
+ */
+export const POWER_UP_WEIGHTS: Readonly<Record<PowerUpKind, number>> = {
+  range: 3,
+  bombs: 3,
+  speed: 3,
+  kick: 1,
+};
 
 /** Batas statistik pemain (docs/design/game-design.md Bagian 4.2). */
 export const MAX_BOMB_RANGE = 7;
@@ -31,14 +43,28 @@ export function rollHiddenPowerUps(map: GameMap, rng: Rng): PowerUpState[] {
       if (getTile(map, x, y) !== "crate" || !rng.chance(POWER_UP_DROP_CHANCE)) {
         continue;
       }
-      const kind = POWER_UP_KINDS[rng.nextInt(POWER_UP_KINDS.length)];
-      if (kind === undefined) {
-        throw new Error("Power-up roll picked an index outside POWER_UP_KINDS");
-      }
-      hidden.push({ tileX: x, tileY: y, kind });
+      hidden.push({ tileX: x, tileY: y, kind: pickWeightedKind(rng) });
     }
   }
   return hidden;
+}
+
+/**
+ * Mengundi satu jenis power-up sesuai POWER_UP_WEIGHTS.
+ * Caranya: ambil angka bulat 0 sampai total bobot - 1, lalu kurangi dengan bobot setiap
+ * jenis berurutan sampai angkanya jatuh di jenis itu. Contoh bobot 3, 3, 3, 1 (total 10):
+ * angka 0-2 -> range, 3-5 -> bombs, 6-8 -> speed, 9 -> kick.
+ */
+function pickWeightedKind(rng: Rng): PowerUpKind {
+  const total = POWER_UP_KINDS.reduce((sum, kind) => sum + POWER_UP_WEIGHTS[kind], 0);
+  let roll = rng.nextInt(total);
+  for (const kind of POWER_UP_KINDS) {
+    roll -= POWER_UP_WEIGHTS[kind];
+    if (roll < 0) {
+      return kind;
+    }
+  }
+  throw new Error("Power-up roll fell outside POWER_UP_WEIGHTS");
 }
 
 /** Hasil pembaruan power-up dalam satu tick. */
@@ -155,6 +181,8 @@ export function applyPowerUp(player: PlayerState, kind: PowerUpKind): PlayerStat
       const max = tilesPerSecondToUnitsPerTick(MAX_SPEED_TILES_PER_SECOND);
       return { ...player, speed: Math.min(player.speed + step, max) };
     }
+    case "kick":
+      return { ...player, canKick: true };
   }
 }
 

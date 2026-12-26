@@ -77,6 +77,8 @@ function describeEvent(
       return { sound: "powerUpCollected", pan: columnToPan(event.tileX + 0.5, width) };
     case "playerBurned":
       return { sound: "playerBurned", pan: playerPan(event.playerId, state) };
+    case "bombKicked":
+      return { sound: "bombKicked", pan: playerPan(event.playerId, state) };
     case "pocongRose":
       return { sound: "pocongRose", pan: playerPan(event.playerId, state) };
     case "roundEnded":

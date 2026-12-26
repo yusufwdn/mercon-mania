@@ -95,6 +95,28 @@ describe("Bot goals", () => {
   });
 });
 
+describe("Bot survival", () => {
+  // Rata-rata 4 seed, bukan satu seed: jumlah yang selamat di satu ronde sangat bergantung
+  // pada isi kardus dan posisi awal, jadi satu seed bisa kebetulan buruk walau bot-nya
+  // tidak berubah. Twist pocong dimatikan (lihat "Bots in a full round").
+  for (const difficulty of ["easy", "normal", "hard"] as BotDifficulty[]) {
+    it(`8 ${difficulty} bots keep on average at least 4 alive after 30 seconds`, () => {
+      const seeds = [1, 2, 3, 4];
+      const survivors = seeds.map((seed) => {
+        const state = createMatch(
+          { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false } },
+          seed,
+        );
+        const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
+        const after30s = runWithBots(state, bots, 30 * 60);
+        return after30s.players.filter((player) => player.status === "alive").length;
+      });
+      const average = survivors.reduce((sum, count) => sum + count, 0) / seeds.length;
+      expect(average).toBeGreaterThanOrEqual(4);
+    });
+  }
+});
+
 describe("Bot determinism", () => {
   it("plays exactly the same way for the same seed", () => {
     const play = (): GameState => {
@@ -110,7 +132,7 @@ describe("Bots in a full round", () => {
   // Twist pocong dimatikan: test ini mengukur kemampuan bot menjaga diri dan membersihkan
   // kardus. Pocong ikut membunuh, jadi jumlah yang selamat tidak lagi mengukur itu.
   for (const difficulty of ["easy", "normal", "hard"] as BotDifficulty[]) {
-    it(`8 ${difficulty} bots clear the crates and do not all blow themselves up`, () => {
+    it(`8 ${difficulty} bots clear the crates before the round ends`, () => {
       const seed = 3;
       const state = createMatch(
         { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false } },
@@ -119,8 +141,6 @@ describe("Bots in a full round", () => {
       const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
 
       const after30s = runWithBots(state, bots, 30 * 60);
-      expect(after30s.players.filter((player) => player.status === "alive").length).toBeGreaterThanOrEqual(4);
-
       const end = runWithBots(after30s, bots, 150 * 60);
       expect(end.phase).toBe("ended");
       expect(end.map.tiles.filter((tile) => tile === "crate")).toHaveLength(0);

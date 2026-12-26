@@ -28,6 +28,7 @@ export type PlayerStatus = "alive" | "burned" | "pocong";
  * - cabeCooldownTicks: sisa jeda sebelum pocong boleh menaruh cabe rawit lagi.
  * - bombCapacity: jumlah mercon yang boleh aktif bersamaan.
  * - bombRange: jangkauan ledakan dalam petak, ke setiap arah.
+ * - canKick: sudah mengambil Sandal Jepit, jadi bisa menendang mercon (kick.ts).
  */
 export interface PlayerState {
   id: number;
@@ -40,6 +41,7 @@ export interface PlayerState {
   cabeCooldownTicks: number;
   bombCapacity: number;
   bombRange: number;
+  canKick: boolean;
 }
 
 /**
@@ -50,10 +52,14 @@ export type BombKind = "mercon" | "cabeRawit";
 
 /**
  * Satu mercon yang sedang menyala.
- * - tileX, tileY: petak tempat mercon berada (mercon tidak bergerak, sampai v0.3).
+ * - tileX, tileY: petak tempat mercon berada. Mercon yang ditendang berpindah petak demi
+ *   petak (kick.ts); posisinya tetap selalu satu petak utuh.
  * - fuseTicks: sisa tick sebelum meledak (150 = 2,5 detik saat baru ditaruh).
  * - range: jangkauan ledakan, disalin dari pemain saat menaruh. Power-up yang diambil
  *   setelahnya tidak mengubah mercon yang sudah ditaruh.
+ * - slide: arah luncur kalau sedang ditendang, null kalau diam.
+ * - slideTicks: sisa tick sampai mercon yang meluncur maju ke petak berikutnya. Tampilan
+ *   memakainya untuk menghaluskan gerak di antara dua petak.
  */
 export interface BombState {
   id: number;
@@ -63,6 +69,8 @@ export interface BombState {
   tileY: number;
   fuseTicks: number;
   range: number;
+  slide: Direction | null;
+  slideTicks: number;
 }
 
 /**
@@ -80,8 +88,9 @@ export interface FlameState {
  * - range: Bubuk Mesiu, jangkauan ledakan +1
  * - bombs: Mercon Renteng, jumlah mercon aktif +1
  * - speed: Sepatu Lebaran, kecepatan lari +1 petak/detik
+ * - kick: Sandal Jepit, bisa menendang mercon (sejak v0.3)
  */
-export type PowerUpKind = "range" | "bombs" | "speed";
+export type PowerUpKind = "range" | "bombs" | "speed" | "kick";
 
 /** Satu power-up di satu petak, entah masih tersembunyi di kardus atau sudah tergeletak. */
 export interface PowerUpState {
@@ -170,6 +179,7 @@ export type GameEvent =
   | { type: "bombPlaced"; bombId: number; kind: BombKind; tileX: number; tileY: number }
   | { type: "bombExploded"; bombId: number; tileX: number; tileY: number }
   | { type: "crateDestroyed"; tileX: number; tileY: number }
+  | { type: "bombKicked"; bombId: number; playerId: number; direction: Direction }
   | { type: "playerBurned"; playerId: number }
   | { type: "pocongRose"; playerId: number }
   | { type: "powerUpSpawned"; tileX: number; tileY: number; kind: PowerUpKind }

@@ -118,7 +118,8 @@ function describePlayer(player: PlayerState): string {
     return `${label} pocong`;
   }
   const speed = (player.speed * TICKS_PER_SECOND) / TILE_UNITS;
-  return `${label}  Api ${player.bombRange}  Mercon ${player.bombCapacity}  Lari ${speed}`;
+  const kick = player.canKick ? "  Tendang" : "";
+  return `${label}  Api ${player.bombRange}  Mercon ${player.bombCapacity}  Lari ${speed}${kick}`;
 }
 
 function createSpan(className: string): HTMLElement {

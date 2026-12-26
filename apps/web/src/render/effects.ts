@@ -141,12 +141,13 @@ export function buildFlame(): Mesh {
 // ---------------------------------------------------------------------------------------
 // Power-up. Placeholder dari bentuk dasar sampai ikon dari Google Flow masuk (v0.2).
 // Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh walau ikonnya kecil:
-// oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran.
+// oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran, hijau = Sandal Jepit.
 
 const POWER_UP_COLORS: Record<PowerUpKind, number> = {
   range: 0xff8c1a,
   bombs: 0xe63946,
   speed: 0x4cc9f0,
+  kick: 0x52b788,
 };
 
 const powerUpBaseGeometry = new CylinderGeometry(0.36, 0.36, 0.05, 24);
@@ -158,15 +159,20 @@ const stringGeometry = new CylinderGeometry(0.01, 0.01, 0.26, 4);
 const shoeSoleGeometry = new BoxGeometry(0.32, 0.05, 0.15);
 const shoeBodyGeometry = new BoxGeometry(0.3, 0.08, 0.14);
 const shoeAnkleGeometry = new BoxGeometry(0.12, 0.12, 0.14);
+const sandalSoleGeometry = new BoxGeometry(0.34, 0.04, 0.16);
+const sandalStrapGeometry = new BoxGeometry(0.16, 0.025, 0.025);
 
 const powerUpBaseMaterials: Record<PowerUpKind, MeshStandardMaterial> = {
   range: glowMaterial(POWER_UP_COLORS.range),
   bombs: glowMaterial(POWER_UP_COLORS.bombs),
   speed: glowMaterial(POWER_UP_COLORS.speed),
+  kick: glowMaterial(POWER_UP_COLORS.kick),
 };
 const sackMaterial = new MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 });
 const shoeMaterial = new MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.6 });
 const shoeSoleMaterial = new MeshStandardMaterial({ color: 0x1d3557, roughness: 0.8 });
+const sandalSoleMaterial = new MeshStandardMaterial({ color: 0x2a9d8f, roughness: 0.7 });
+const sandalStrapMaterial = new MeshStandardMaterial({ color: 0xf1faee, roughness: 0.6 });
 
 /** Material alas yang sedikit menyala, supaya power-up menonjol di lantai yang gelap. */
 function glowMaterial(color: number): MeshStandardMaterial {
@@ -202,7 +208,7 @@ export function buildPowerUp(kind: PowerUpKind): PowerUpModel {
   return { group, icon };
 }
 
-/** Ikon sesuai jenis: karung mesiu, tiga mercon terikat, atau sepatu. */
+/** Ikon sesuai jenis: karung mesiu, tiga mercon terikat, sepatu, atau sandal jepit. */
 function buildPowerUpIcon(kind: PowerUpKind): Group {
   const icon = new Group();
   switch (kind) {
@@ -236,6 +242,21 @@ function buildPowerUpIcon(kind: PowerUpKind): Group {
       const ankle = new Mesh(shoeAnkleGeometry, shoeMaterial);
       ankle.position.set(-0.09, 0.07, 0);
       icon.add(sole, body, ankle);
+      break;
+    }
+    case "kick": {
+      // Sandal jepit dimiringkan supaya tali berbentuk V-nya terlihat dari kamera atas.
+      const sandal = new Group();
+      sandal.rotation.x = 0.7;
+      const sole = new Mesh(sandalSoleGeometry, sandalSoleMaterial);
+      sandal.add(sole);
+      for (const side of [-1, 1]) {
+        const strap = new Mesh(sandalStrapGeometry, sandalStrapMaterial);
+        strap.position.set(0.02, 0.03, side * 0.04);
+        strap.rotation.y = side * 0.5;
+        sandal.add(strap);
+      }
+      icon.add(sandal);
       break;
     }
   }

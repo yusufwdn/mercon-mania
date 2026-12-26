@@ -31,12 +31,14 @@ export {
   isAlive,
 } from "./pocong";
 export { CORNER_TOLERANCE_UNITS } from "./movement";
+export { SLIDE_TICKS_PER_TILE } from "./kick";
 export {
   MAX_BOMB_CAPACITY,
   MAX_BOMB_RANGE,
   MAX_SPEED_TILES_PER_SECOND,
   POWER_UP_DROP_CHANCE,
   POWER_UP_KINDS,
+  POWER_UP_WEIGHTS,
 } from "./powerups";
 export { NO_INPUT } from "./state";
 export type {

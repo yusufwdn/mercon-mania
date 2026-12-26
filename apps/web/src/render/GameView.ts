@@ -14,6 +14,7 @@ import {
 import {
   FLAME_TICKS,
   FUSE_TICKS,
+  SLIDE_TICKS_PER_TILE,
   TILE_UNITS,
   tileIndex,
   type BombState,
@@ -328,10 +329,10 @@ export class GameView {
       let model = this.bombs.get(bomb.id);
       if (model === undefined) {
         model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb();
-        model.group.position.set(bomb.tileX, 0, bomb.tileY);
         this.effectsRoot.add(model.group);
         this.bombs.set(bomb.id, model);
       }
+      placeBomb(model, bomb);
       const urgency = 1 - bomb.fuseTicks / FUSE_TICKS; // 0 baru ditaruh, 1 hampir meledak
       const pulse = Math.sin(timeMs * (0.008 + urgency * 0.03));
       model.group.scale.setScalar(1 + pulse * (0.05 + urgency * 0.07));
@@ -496,6 +497,26 @@ function placeCharacter(
  * Animasi pemain yang masih hidup setelah ronde selesai: menghadap kamera dan melompat
  * tinggi di tempat. Untuk pemenang, dan untuk semua yang bertahan saat waktu habis.
  */
+/**
+ * Menaruh model mercon di petaknya. Mercon yang meluncur sudah pindah ke petak baru di
+ * logic, tapi di layar digambar tertinggal: mulai dari petak sebelumnya, lalu menyusul
+ * sampai tepat di petak baru saat slideTicks habis. Contoh: meluncur ke kanan, slideTicks
+ * 6 dari 6 -> digambar 1 petak di kiri; slideTicks 3 -> setengah petak di kiri.
+ */
+function placeBomb(model: BombModel, bomb: BombState): void {
+  const lag = bomb.slide === null ? 0 : bomb.slideTicks / SLIDE_TICKS_PER_TILE;
+  const step = bomb.slide === null ? { x: 0, y: 0 } : SLIDE_STEP[bomb.slide];
+  model.group.position.set(bomb.tileX - step.x * lag, 0, bomb.tileY - step.y * lag);
+}
+
+/** Langkah satu petak per arah, untuk menggambar mercon yang meluncur. */
+const SLIDE_STEP: Record<Direction, { x: number; y: number }> = {
+  up: { x: 0, y: -1 },
+  down: { x: 0, y: 1 },
+  left: { x: -1, y: 0 },
+  right: { x: 1, y: 0 },
+};
+
 /**
  * Mengatur posisi dan animasi pocong.
  *

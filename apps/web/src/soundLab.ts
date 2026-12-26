@@ -10,6 +10,7 @@ import { SOUND_LABELS, type EffectSoundName, type SoundName } from "./audio/soun
 const EFFECT_SOUNDS: readonly EffectSoundName[] = [
   "bombPlaced",
   "cabePlaced",
+  "bombKicked",
   "explosion",
   "crateBreak",
   "playerBurned",

@@ -13,6 +13,7 @@ export interface TestPlayer {
   bombCapacity?: number;
   bombRange?: number;
   speed?: number;
+  canKick?: boolean;
 }
 
 /**
@@ -41,6 +42,7 @@ export function makeState(
     cabeCooldownTicks: player.cabeCooldownTicks ?? 0,
     bombCapacity: player.bombCapacity ?? 1,
     bombRange: player.bombRange ?? 2,
+    canKick: player.canKick ?? false,
   }));
   return {
     tick: 0,
@@ -69,7 +71,7 @@ export function makeBomb(
   range = 2,
   kind: BombKind = "mercon",
 ): BombState {
-  return { id, ownerId, kind, tileX, tileY, fuseTicks, range };
+  return { id, ownerId, kind, tileX, tileY, fuseTicks, range, slide: null, slideTicks: 0 };
 }
 
 /** Input yang hanya menekan tombol mercon. */
