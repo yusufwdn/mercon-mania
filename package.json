@@ -4,6 +4,7 @@
   "packageManager": "pnpm@11.5.2",
   "scripts": {
     "dev": "pnpm --filter @mercon-mania/web dev",
+    "dev:server": "pnpm --filter @mercon-mania/server dev",
     "build": "pnpm --filter @mercon-mania/web build",
     "test": "pnpm -r test",
     "test:watch": "pnpm --filter @mercon-mania/game test:watch",
