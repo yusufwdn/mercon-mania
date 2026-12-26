@@ -114,6 +114,14 @@ export class GuideScreen {
           "Di menit terakhir, penonton melempar mercon ke petak acak, makin lama makin sering. " +
             "Petak tujuannya ditandai cincin merah selama 1 detik. Mercon lemparan meledak 1,5 detik setelah mendarat.",
         ),
+        twistItem(
+          "Bahaya arena",
+          settings.arenaHazards,
+          "Setiap peta punya satu bahaya yang datang tiap 20 detik, dengan peringatan 2 detik. " +
+            "Gang Kampung: rombongan takbir bermotor melintasi satu lorong, membakar yang dilewati dan " +
+            "menabrak kardus. Lapangan: mati lampu 6 detik, yang terlihat hanya cahaya di sekitar pemain dan obor. " +
+            "Pinggir Kali: air pasang naik sampai 3 baris dari bawah; di air jalan jadi lambat dan mercon melempem.",
+        ),
       ]),
       section("Juara", [paragraph(describeScoring(settings))]),
     );

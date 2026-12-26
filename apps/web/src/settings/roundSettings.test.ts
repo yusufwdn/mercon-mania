@@ -50,12 +50,18 @@ describe("applyUrlOverrides", () => {
   it("ignores invalid values", () => {
     expect(applyUrlOverrides(DEFAULT_SETTINGS, "?players=12&bots=dewa&time=abc")).toEqual(DEFAULT_SETTINGS);
   });
+
+  it("switches the arena hazards with ?hazards=0 or 1", () => {
+    expect(applyUrlOverrides(DEFAULT_SETTINGS, "?hazards=0").arenaHazards).toBe(false);
+    expect(applyUrlOverrides({ ...DEFAULT_SETTINGS, arenaHazards: false }, "?hazards=1").arenaHazards).toBe(true);
+    expect(applyUrlOverrides(DEFAULT_SETTINGS, "?hazards=yes").arenaHazards).toBe(true);
+  });
 });
 
 describe("matchConfigFor", () => {
   it("turns the settings into the round config", () => {
     const config = matchConfigFor({ ...DEFAULT_SETTINGS, powerUps: "banyak", pocong: false }, 1);
-    expect(config.rules).toEqual({ pocong: false, spectatorThrows: true });
+    expect(config.rules).toEqual({ pocong: false, spectatorThrows: true, arenaHazards: true });
     expect(config.powerUpDropChance).toBe(0.45);
     expect(config.roundSeconds).toBe(180);
   });
@@ -78,7 +84,7 @@ describe("mapForRound", () => {
 describe("describeSettings", () => {
   it("summarizes the players, rounds, and twists", () => {
     expect(describeSettings(DEFAULT_SETTINGS)).toBe(
-      "peta acak  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  pocong + lemparan penonton",
+      "peta acak  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  pocong + lemparan penonton + bahaya arena",
     );
     expect(formatDuration(70)).toBe("1:10");
   });

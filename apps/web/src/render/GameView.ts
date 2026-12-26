@@ -49,6 +49,7 @@ import { buildSurroundings, type Surroundings } from "./surroundings/buildSurrou
 import { SpectatorCrowd } from "./surroundings/SpectatorCrowd";
 import { planSurroundings, streetRect } from "./surroundings/surroundingsPlan";
 import { buildThemedSurroundings } from "./surroundings/buildThemedSurroundings";
+import { HazardView, type SceneLighting } from "./hazards/HazardView";
 
 /**
  * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
@@ -65,6 +66,10 @@ const FIELD_OF_VIEW_DEG = 35;
 
 /** Berapa lama karakter gosong tetap terlihat sebelum menghilang dari arena. */
 const GOSONG_VISIBLE_MS = 1500;
+/** Kekuatan normal cahaya langit dan lampu utama (sebelum diredupkan mati lampu). */
+const SKY_INTENSITY = 1.3;
+const LAMP_INTENSITY = 2.2;
+
 /** Tinggi puncak lengkungan mercon lemparan penonton, dalam satuan petak. */
 const THROW_ARC_HEIGHT = 2.5;
 
@@ -142,6 +147,14 @@ export class GameView {
   /** Kampung dan penonton di luar arena. Ikut matchRoot, jadi dilepas bersama ronde. */
   private surroundings: Surroundings | null = null;
   private crowd: SpectatorCrowd | null = null;
+  /** Tampilan bahaya arena ronde ini. Ikut matchRoot, jadi dilepas bersama ronde. */
+  private hazardView: HazardView | null = null;
+  /** Cahaya langit dan lampu utama, diredupkan saat mati lampu (lihat lighting). */
+  private skyLight: HemisphereLight | null = null;
+  private lampLight: DirectionalLight | null = null;
+  private readonly lighting: SceneLighting = {
+    setDarkness: (amount) => this.setDarkness(amount),
+  };
   /** Waktu frame terakhir, dipakai saat event datang (event tidak membawa waktu). */
   private lastFrameMs = 0;
 
@@ -202,6 +215,8 @@ export class GameView {
       this.markers.push(marker);
     }
     this.addSurroundings(map3d.root, state, roundSeed);
+    this.hazardView = new HazardView(state.map, state.hazard?.kind ?? null, this.lighting, this.characters);
+    map3d.root.add(this.hazardView.root);
     this.scene.add(map3d.root);
     this.matchRoot = map3d.root;
     // Mercon, api, dan power-up memakai koordinat petak yang sama dengan peta.
@@ -225,6 +240,7 @@ export class GameView {
       }
     }
     this.crowd?.react(events, this.lastFrameMs);
+    this.hazardView?.applyEvents(events, this.lastFrameMs);
   }
 
   /**
@@ -273,6 +289,7 @@ export class GameView {
     this.syncFlames(current.flames, timeMs);
     this.syncPowerUps(current.powerUps, timeMs);
     this.syncThrows(current.incomingThrows, previous.tick + alpha, timeMs);
+    this.hazardView?.update(current, previous.tick + alpha, timeMs);
     this.renderer.render(this.scene, this.camera);
   }
 
@@ -496,9 +513,11 @@ export class GameView {
    * (seperti lampu jalan besar) yang menjatuhkan bayangan.
    */
   private addLights(): void {
-    this.scene.add(new HemisphereLight(0xffe9c4, 0x2a1c30, 1.3));
+    this.skyLight = new HemisphereLight(0xffe9c4, 0x2a1c30, SKY_INTENSITY);
+    this.scene.add(this.skyLight);
 
-    const lamp = new DirectionalLight(0xffd9a0, 2.2);
+    const lamp = new DirectionalLight(0xffd9a0, LAMP_INTENSITY);
+    this.lampLight = lamp;
     lamp.position.set(-7, 14, 9);
     lamp.castShadow = true;
     lamp.shadow.mapSize.set(2048, 2048);
@@ -508,6 +527,20 @@ export class GameView {
     lamp.shadow.camera.top = 10;
     lamp.shadow.camera.bottom = -10;
     this.scene.add(lamp);
+  }
+
+  /**
+   * Meredupkan cahaya langit dan lampu utama untuk mati lampu. 0 = terang biasa,
+   * 1 = gelap penuh. Tidak sampai benar-benar hitam (sisa 6 dan 3 persen), supaya tembok
+   * dan kardus masih samar terlihat. Dipanggil HazardView lewat `lighting`.
+   */
+  private setDarkness(amount: number): void {
+    if (this.skyLight !== null) {
+      this.skyLight.intensity = SKY_INTENSITY * (1 - 0.94 * amount);
+    }
+    if (this.lampLight !== null) {
+      this.lampLight.intensity = LAMP_INTENSITY * (1 - 0.97 * amount);
+    }
   }
 
   /** Tanah gelap di sekeliling peta supaya peta tidak terlihat melayang. */

@@ -1,4 +1,26 @@
-import { isDecidingRound, type SeriesState } from "@mercon-mania/game";
+import { isDecidingRound, type HazardKind, type SeriesState } from "@mercon-mania/game";
+
+/**
+ * Teks bahaya arena: nama untuk banner awal ronde, dan teks peringatan saat bahaya
+ * datang (2 detik sebelum aktif).
+ */
+export const HAZARD_TEXT: Readonly<Record<HazardKind, { intro: string; warning: string; hint: string }>> = {
+  motorcade: {
+    intro: "Awas rombongan takbir bermotor lewat!",
+    warning: "Rombongan motor datang!",
+    hint: "Minggir dari lorong yang bergaris merah",
+  },
+  blackout: {
+    intro: "Listrik di sini suka padam",
+    warning: "Listrik mau padam!",
+    hint: "Ingat posisi mercon sebelum gelap",
+  },
+  tide: {
+    intro: "Air kali bisa pasang",
+    warning: "Air pasang datang!",
+    hint: "Di air jalan lambat dan mercon melempem",
+  },
+};
 
 /**
  * Nama pemain di HUD dan layar hasil. Pemain keyboard selalu di slot depan (id 0 dan 1),

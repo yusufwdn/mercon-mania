@@ -20,6 +20,7 @@ export type MapChoice = MapId | "acak";
  * - totalRounds: jumlah ronde dalam satu rangkaian (skor best-of, series.ts di game).
  * - powerUps: frekuensi power-up.
  * - pocong, spectatorThrows: twist yang menyala.
+ * - arenaHazards: bahaya arena milik peta (motor, mati lampu, air pasang).
  */
 export interface RoundSettings {
   map: MapChoice;
@@ -31,6 +32,7 @@ export interface RoundSettings {
   powerUps: PowerUpFrequency;
   pocong: boolean;
   spectatorThrows: boolean;
+  arenaHazards: boolean;
 }
 
 export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
@@ -43,6 +45,7 @@ export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
   powerUps: "normal",
   pocong: true,
   spectatorThrows: true,
+  arenaHazards: true,
 };
 
 /** Pilihan yang tampil di layar Atur ronde. URL boleh memakai nilai di luar daftar ini. */
@@ -94,6 +97,7 @@ export function parseSettings(raw: unknown): RoundSettings {
     pocong: typeof data.pocong === "boolean" ? data.pocong : DEFAULT_SETTINGS.pocong,
     spectatorThrows:
       typeof data.spectatorThrows === "boolean" ? data.spectatorThrows : DEFAULT_SETTINGS.spectatorThrows,
+    arenaHazards: typeof data.arenaHazards === "boolean" ? data.arenaHazards : DEFAULT_SETTINGS.arenaHazards,
   };
   return withValidHumanCount(settings);
 }
@@ -136,7 +140,11 @@ export function matchConfigFor(settings: RoundSettings, seed: number): MatchConf
     map: mapForRound(settings.map, seed),
     playerCount: settings.playerCount,
     roundSeconds: settings.roundSeconds,
-    rules: { pocong: settings.pocong, spectatorThrows: settings.spectatorThrows },
+    rules: {
+      pocong: settings.pocong,
+      spectatorThrows: settings.spectatorThrows,
+      arenaHazards: settings.arenaHazards,
+    },
     powerUpDropChance: POWER_UP_CHANCES[settings.powerUps],
   };
 }
@@ -147,7 +155,11 @@ export function matchConfigFor(settings: RoundSettings, seed: number): MatchConf
 export function describeSettings(settings: RoundSettings): string {
   const botCount = settings.playerCount - settings.humanCount;
   const opponents = botCount > 0 ? ` lawan ${botCount} bot ${DIFFICULTY_LABELS[settings.botDifficulty]}` : "";
-  const twists = [settings.pocong ? "pocong" : "", settings.spectatorThrows ? "lemparan penonton" : ""]
+  const twists = [
+    settings.pocong ? "pocong" : "",
+    settings.spectatorThrows ? "lemparan penonton" : "",
+    settings.arenaHazards ? "bahaya arena" : "",
+  ]
     .filter((name) => name !== "")
     .join(" + ");
   const map = settings.map === "acak" ? "peta acak" : mapConfigById(settings.map).name;

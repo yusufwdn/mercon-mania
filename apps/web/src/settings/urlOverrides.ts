@@ -24,6 +24,7 @@ const MAP_NAMES: Readonly<Record<string, MapChoice>> = {
 //                mencoba menit terakhir (lemparan penonton).
 //   ?rounds=1    jumlah ronde, 1 sampai 9
 //   ?map=kali    peta: gang, lapangan, kali, acak
+//   ?hazards=0   bahaya arena: 0 mati, 1 menyala
 // Nilai dari URL tidak disimpan. Setelah layar Atur ronde ditutup, yang dipakai adalah
 // pengaturan dari layar itu.
 
@@ -41,6 +42,7 @@ export function applyUrlOverrides(settings: RoundSettings, search: string): Roun
     roundSeconds: readInteger(params, "time", 10, 600) ?? settings.roundSeconds,
     totalRounds: readInteger(params, "rounds", 1, 9) ?? settings.totalRounds,
     map: readMap(params) ?? settings.map,
+    arenaHazards: readSwitch(params, "hazards") ?? settings.arenaHazards,
   });
 }
 
@@ -56,6 +58,12 @@ function readInteger(params: URLSearchParams, name: string, min: number, max: nu
     return null;
   }
   return value;
+}
+
+/** Saklar 0 atau 1 dari URL -> false atau true, atau null kalau tidak ada atau tidak valid. */
+function readSwitch(params: URLSearchParams, name: string): boolean | null {
+  const value = readInteger(params, name, 0, 1);
+  return value === null ? null : value === 1;
 }
 
 /** Pilihan peta dari nama pendeknya di URL, atau null. */

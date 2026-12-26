@@ -166,6 +166,13 @@ export class SettingsScreen {
         (spectatorThrows) => ({ ...s, spectatorThrows }),
         "penonton melempar mercon di menit terakhir",
       ),
+      this.choiceRow<boolean>(
+        "Bahaya arena",
+        onOff,
+        s.arenaHazards,
+        (arenaHazards) => ({ ...s, arenaHazards }),
+        "motor lewat, mati lampu, atau air pasang, sesuai peta",
+      ),
     );
   }
 

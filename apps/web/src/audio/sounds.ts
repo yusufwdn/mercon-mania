@@ -12,7 +12,14 @@ export type EffectSoundName =
   | "playerBurned"
   | "pocongRose"
   | "powerUpCollected"
-  | "roundEnded";
+  | "roundEnded"
+  | "bombFizzled"
+  | "motorHorn"
+  | "motorcadePass"
+  | "lightsFlicker"
+  | "powerDown"
+  | "powerOn"
+  | "waterRising";
 
 /** Suara latar suasana malam takbiran, dimainkan AmbientScheduler. */
 export type AmbientSoundName = "cricket" | "crowdMurmur" | "crowdChatter" | "distantBedug" | "distantFirecrackers";
@@ -205,6 +212,83 @@ function roundEnded(target: SoundTarget): void {
   bedugHit(target, 0.7, 0.65);
 }
 
+/** Mercon melempem di air: desis yang cepat padam, lalu "blup" kecil. */
+function bombFizzled(target: SoundTarget): void {
+  playNoise(target, { filter: "highpass", startHz: 5000, endHz: 1800, durationSec: 0.45, volume: 0.16, attackSec: 0.01 });
+  playTone(target, { wave: "sine", startHz: vary(320, 0.1), endHz: 140, durationSec: 0.12, volume: 0.25, delaySec: 0.35 });
+}
+
+/** Peringatan rombongan motor: klakson "tin-tin" dua kali, dua nada sekaligus seperti klakson motor. */
+function motorHorn(target: SoundTarget): void {
+  for (const delaySec of [0, 0.22, 0.7, 0.92]) {
+    playTone(target, { wave: "square", startHz: 415, endHz: 415, durationSec: 0.16, volume: 0.08, delaySec });
+    playTone(target, { wave: "square", startHz: 523, endHz: 523, durationSec: 0.16, volume: 0.06, delaySec });
+  }
+}
+
+/**
+ * Rombongan motor lewat: tiga motor berurutan, masing-masing deru mesin (nada gergaji
+ * rendah yang naik lalu turun, kesan Doppler) ditambah desis knalpot.
+ */
+function motorcadePass(target: SoundTarget): void {
+  for (const [index, delaySec] of [0, 0.25, 0.5].entries()) {
+    const pitch = vary(1, 0.08);
+    playTone(target, {
+      wave: "sawtooth",
+      startHz: 95 * pitch,
+      endHz: 70 * pitch,
+      durationSec: 1.6,
+      volume: 0.07,
+      attackSec: 0.5,
+      delaySec,
+    });
+    playNoise(target, {
+      filter: "bandpass",
+      startHz: 900 + index * 150,
+      endHz: 500,
+      durationSec: 1.5,
+      volume: 0.08,
+      q: 2,
+      attackSec: 0.5,
+      delaySec,
+    });
+  }
+}
+
+/** Peringatan mati lampu: dengung listrik yang putus-nyambung tidak teratur. */
+function lightsFlicker(target: SoundTarget): void {
+  for (const delaySec of [0, 0.18, 0.3, 0.75, 0.85, 1.3]) {
+    playTone(target, { wave: "square", startHz: 100, endHz: 100, durationSec: 0.07, volume: 0.05, delaySec });
+  }
+}
+
+/** Mati lampu: "jeglek" sakelar, lalu dengung yang turun sampai senyap. */
+function powerDown(target: SoundTarget): void {
+  playNoise(target, { filter: "highpass", startHz: 2500, endHz: 2000, durationSec: 0.04, volume: 0.4 });
+  playTone(target, { wave: "sine", startHz: 120, endHz: 35, durationSec: 0.8, volume: 0.25, delaySec: 0.02 });
+}
+
+/** Lampu menyala lagi: "jeglek" lalu dengung naik singkat. */
+function powerOn(target: SoundTarget): void {
+  playNoise(target, { filter: "highpass", startHz: 2500, endHz: 2000, durationSec: 0.04, volume: 0.35 });
+  playTone(target, { wave: "sine", startHz: 40, endHz: 120, durationSec: 0.35, volume: 0.15, delaySec: 0.02 });
+}
+
+/** Air pasang: gemuruh air yang membesar pelan, ditambah gelembung kecil. */
+function waterRising(target: SoundTarget): void {
+  playNoise(target, { filter: "lowpass", startHz: 300, endHz: 900, durationSec: 2.5, volume: 0.18, attackSec: 1.2 });
+  for (let i = 0; i < 6; i++) {
+    playTone(target, {
+      wave: "sine",
+      startHz: vary(500, 0.3),
+      endHz: 900,
+      durationSec: 0.06,
+      volume: 0.05,
+      delaySec: 0.3 + i * 0.3 + Math.random() * 0.1,
+    });
+  }
+}
+
 /** Jangkrik: 3 sampai 4 "krik" sangat pendek di nada tinggi. */
 function cricket(target: SoundTarget): void {
   const hz = vary(4600, 0.05);
@@ -306,6 +390,13 @@ export const SYNTH_RECIPES: Readonly<Record<SoundName, SoundRecipe>> = {
   pocongRose,
   powerUpCollected,
   roundEnded,
+  bombFizzled,
+  motorHorn,
+  motorcadePass,
+  lightsFlicker,
+  powerDown,
+  powerOn,
+  waterRising,
   cricket,
   crowdMurmur,
   crowdChatter,
@@ -325,6 +416,13 @@ export const SOUND_LABELS: Readonly<Record<SoundName, string>> = {
   pocongRose: "Pocong bangkit",
   powerUpCollected: "Ambil power-up",
   roundEnded: "Ronde selesai",
+  bombFizzled: "Mercon melempem",
+  motorHorn: "Klakson rombongan motor",
+  motorcadePass: "Rombongan motor lewat",
+  lightsFlicker: "Listrik byar-pet",
+  powerDown: "Mati lampu",
+  powerOn: "Lampu menyala lagi",
+  waterRising: "Air pasang",
   cricket: "Jangkrik",
   crowdMurmur: "Dengung keramaian",
   crowdChatter: "Obrolan samar",

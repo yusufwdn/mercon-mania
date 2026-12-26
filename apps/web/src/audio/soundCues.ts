@@ -1,4 +1,4 @@
-import { TILE_UNITS, type GameEvent, type GameState } from "@mercon-mania/game";
+import { TILE_UNITS, type GameEvent, type GameState, type HazardKind } from "@mercon-mania/game";
 import type { EffectSoundName } from "./sounds";
 
 /** Satu suara yang perlu dimainkan frame ini. */
@@ -85,11 +85,44 @@ function describeEvent(
       return { sound: "pocongRose", pan: playerPan(event.playerId, state) };
     case "roundEnded":
       return { sound: "roundEnded", pan: 0 };
+    case "bombFizzled":
+      return { sound: "bombFizzled", pan: columnToPan(event.tileX + 0.5, width) };
+    case "hazardWarning":
+      return { sound: HAZARD_WARNING_SOUNDS[event.kind], pan: 0 };
+    case "hazardStarted":
+      return { sound: HAZARD_START_SOUNDS[event.kind], pan: motorcadeEntryPan(state) };
+    case "hazardEnded":
+      // Hanya mati lampu yang punya suara selesai: lampu menyala lagi.
+      return event.kind === "blackout" ? { sound: "powerOn", pan: 0 } : null;
     case "powerUpSpawned":
     case "powerUpDestroyed":
       // Selalu muncul bersamaan dengan kardus pecah atau ledakan, yang sudah bersuara.
       return null;
   }
+}
+
+/** Suara peringatan dan suara mulai setiap bahaya arena. */
+const HAZARD_WARNING_SOUNDS: Readonly<Record<HazardKind, EffectSoundName>> = {
+  motorcade: "motorHorn",
+  blackout: "lightsFlicker",
+  tide: "waterRising",
+};
+const HAZARD_START_SOUNDS: Readonly<Record<HazardKind, EffectSoundName>> = {
+  motorcade: "motorcadePass",
+  blackout: "powerDown",
+  tide: "waterRising",
+};
+
+/**
+ * Pan untuk suara bahaya yang mulai: rombongan motor terdengar dari sisi datangnya,
+ * bahaya lain dari tengah.
+ */
+function motorcadeEntryPan(state: GameState): number {
+  const current = state.hazard?.current;
+  if (state.hazard?.kind !== "motorcade" || current === null || current === undefined) {
+    return 0;
+  }
+  return current.direction > 0 ? -PAN_WIDTH : PAN_WIDTH;
 }
 
 /** Pan dari posisi pemain. Pemain yang tidak ditemukan dianggap di tengah. */

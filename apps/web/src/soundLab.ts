@@ -18,6 +18,13 @@ const EFFECT_SOUNDS: readonly EffectSoundName[] = [
   "pocongRose",
   "powerUpCollected",
   "roundEnded",
+  "bombFizzled",
+  "motorHorn",
+  "motorcadePass",
+  "lightsFlicker",
+  "powerDown",
+  "powerOn",
+  "waterRising",
 ];
 
 /** Jeda antar ledakan saat "sapu kiri -> kanan". */

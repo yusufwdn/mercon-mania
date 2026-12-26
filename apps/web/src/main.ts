@@ -23,8 +23,9 @@ import { loadSettings } from "./settings/settingsStorage";
 import { applyUrlOverrides } from "./settings/urlOverrides";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
 import { GuideScreen } from "./ui/GuideScreen";
+import { Banner } from "./ui/Banner";
 import { Hud } from "./ui/Hud";
-import { roundLabel } from "./ui/labels";
+import { HAZARD_TEXT, roundLabel } from "./ui/labels";
 import { ResultOverlay } from "./ui/ResultOverlay";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
@@ -53,6 +54,9 @@ type AppMode = "title" | "settings" | "guide" | "customize" | "playing";
 const RESULT_DELAY_MS = 1500;
 /** Di belakang menu: jeda sebelum ronde bot yang selesai diganti ronde bot baru. */
 const BACKDROP_RESTART_MS = 3000;
+/** Lama banner nama peta di awal ronde (keputusan v0.4 7A) dan banner peringatan bahaya. */
+const ROUND_BANNER_MS = 2000;
+const HAZARD_WARNING_BANNER_MS = 2000;
 
 let mode: AppMode = "title";
 /** Jumlah pemain keyboard di ronde yang sedang berjalan: 0 di belakang menu. */
@@ -75,6 +79,7 @@ await loadTextureLibrary();
 let settings = applyUrlOverrides(loadSettings(), window.location.search);
 const view = new GameView(requireElement("game"));
 const hud = new Hud(requireElement("hud"), requireElement("help"));
+const banner = new Banner(document.body);
 const overlay = new ResultOverlay(document.body);
 const title = new TitleScreen(document.body);
 const settingsScreen = new SettingsScreen(document.body);
@@ -109,6 +114,8 @@ view.start((timeMs) => {
   if (mode === "playing") {
     showResultWhenReady(runner.current, timeMs);
     hud.update(runner.current);
+    showHazardWarnings(events, timeMs);
+    banner.update(timeMs);
   } else {
     restartBackdropWhenDone(timeMs);
   }
@@ -207,6 +214,7 @@ function startNextRound(): void {
 function showTitle(): void {
   mode = "title";
   hud.setVisible(false);
+  banner.hide();
   overlay.hide();
   clearSeedFromUrl();
   title.show(`${describeSettings(settings)}  |  M = suara`);
@@ -225,7 +233,19 @@ function showPlaying(seed: number): void {
   hud.setVisible(true);
   const mapName = mapConfigById(runner.current.map.id).name;
   hud.startRound(seed, settings, series === null ? mapName : `${roundLabel(series)}  |  ${mapName}`);
+  const hazard = runner.current.hazard;
+  banner.show(mapName, hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro, performance.now(), ROUND_BANNER_MS);
   writeSeedToUrl(seed);
+}
+
+/** Banner peringatan setiap kali bahaya arena mulai datang. */
+function showHazardWarnings(events: readonly GameEvent[], timeMs: number): void {
+  for (const event of events) {
+    if (event.type === "hazardWarning") {
+      const text = HAZARD_TEXT[event.kind];
+      banner.show(text.warning, text.hint, timeMs, HAZARD_WARNING_BANNER_MS, "warning");
+    }
+  }
 }
 
 /**

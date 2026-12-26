@@ -154,6 +154,38 @@
         color: #e8dcc8;
         text-align: center;
       }
+      #banner {
+        position: fixed;
+        top: 70px;
+        left: 50%;
+        transform: translateX(-50%);
+        padding: 10px 28px;
+        border-radius: 12px;
+        background: rgba(27, 18, 32, 0.78);
+        border: 2px solid #ffd166;
+        color: #ffd166;
+        text-align: center;
+        pointer-events: none;
+        transition: opacity 0.4s;
+      }
+      #banner.warning {
+        border-color: #ff5a4a;
+        color: #ff8a7a;
+      }
+      #banner.fading {
+        opacity: 0;
+      }
+      .banner-title {
+        font-size: 30px;
+        font-weight: bold;
+        letter-spacing: 1px;
+      }
+      .banner-subtitle {
+        margin-top: 4px;
+        font-size: 16px;
+        color: #e8dcc8;
+      }
+      #banner[hidden],
       #title[hidden],
       #customize[hidden],
       #settings[hidden],
