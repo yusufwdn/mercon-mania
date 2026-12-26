@@ -1,6 +1,6 @@
 # Mercon Mania: Game Design Document
 
-Status: Draft v3 (2026-12-26), tampilan 3D, twist v0.3
+Status: Draft v4 (2026-12-26), tampilan 3D, peta, bahaya arena, dan mode THR v0.4
 
 Dokumen ini adalah sumber kebenaran untuk aturan dan konten game. Keputusan teknis
 (stack, arsitektur) dicatat terpisah di `docs/decisions/`. Daftar aset yang harus
@@ -10,8 +10,9 @@ diproduksi ada di `docs/design/assets.md`.
 
 Mercon Mania adalah game arena maze 3D untuk 2 sampai 8 pemain, berjalan di browser.
 Pemain adalah bocah kampung di malam takbiran yang saling menjebak dengan mercon di
-gang, lapangan, dan pinggir kali. Kena ledakan berarti gosong (gaya kartun), lalu
-pemain tersisa terakhir menang.
+gang, lapangan, dan pinggir kali. Kena ledakan berarti gosong (gaya kartun). Di mode
+Bertahan Hidup pemain tersisa terakhir menang; di mode THR pemegang amplop THR terbanyak
+saat waktu habis yang menang.
 
 - Genre: party game arena maze, real-time.
 - Platform: browser di laptop/PC (keyboard dan gamepad). Kontrol layar sentuh untuk HP
@@ -86,12 +87,13 @@ Jenis petak:
 | Dinding keras | Tidak | Ya | Tembok, tiang, pagar. Pinggir peta dan pola tiang di dalam |
 | Kardus (blok hancur) | Tidak | Tidak | Hancur kena ledakan, kadang menjatuhkan power-up |
 
-Tata letak dasar (bisa berbeda per peta):
+Tata letak dasar (bisa berbeda per peta, Bagian 8):
 
 - Pinggir peta seluruhnya dinding keras.
-- Tiang dinding keras di setiap petak dengan koordinat x dan y genap (pola papan
-  catur klasik).
-- Sekitar 65% petak lantai sisanya diisi kardus secara acak saat ronde dimulai.
+- Gang Kampung: tiang dinding keras di setiap petak dengan koordinat x dan y genap (pola
+  papan catur klasik). Peta lain memakai cetakan tembok sendiri.
+- Sekitar 60-65% petak lantai sisanya (tergantung peta) diisi kardus secara acak saat
+  ronde dimulai.
 - Titik muncul 8 pemain: 4 pojok dan 4 tengah sisi. Urutannya dipilih supaya pemain
   tersebar rata: 2 pemain di pojok yang berseberangan, 4 pemain di keempat pojok.
 - Semua petak lantai yang bisa dicapai dalam 2 langkah dari titik muncul dijamin bebas
@@ -179,8 +181,13 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
   keluar dari ronde.
 - v0.3: 2 detik setelah gosong, pemain bangkit sebagai pocong di petak tempat ia gosong
   (Bagian 7). Kalau twist pocong dimatikan, pemain tetap gosong sampai ronde selesai.
+- v0.4, mode THR: separuh amplop tumpah, lalu pemain muncul kembali di titik awalnya
+  3 detik kemudian (Bagian 9).
 
 ### 4.6 Akhir ronde
+
+Aturan di bawah untuk mode Bertahan Hidup. Ronde mode THR selalu berjalan sampai waktu
+habis (Bagian 9).
 
 - Pemain atau tim terakhir yang masih hidup menang. Pocong tidak dihitung hidup.
 - Semua pemain tersisa gosong bersamaan -> seri.
@@ -194,7 +201,8 @@ Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian
 
 Satu rangkaian terdiri dari 1, 3, atau 5 ronde (Bagian 10).
 
-- Pemenang ronde mendapat 1 poin. Seri tidak memberi poin.
+- Pemenang ronde mendapat 1 poin. Seri tidak memberi poin. Di mode THR pemenang ronde
+  adalah satu-satunya pemegang amplop terbanyak; kalau terbanyaknya sama, seri.
 - Pemain yang lebih dulu mengumpulkan poin lebih dari setengah jumlah ronde jadi juara
   (1 ronde -> 1 poin, 3 -> 2, 5 -> 3). Ronde sisanya tidak dimainkan.
 - Kalau semua ronde sudah dimainkan dan hanya satu pemain dengan poin terbanyak, ia
@@ -313,11 +321,12 @@ Sejak v0.2:
 | Pocong | Pemain yang gosong bangkit 2 detik kemudian sebagai pocong tembus pandang yang bergerak lompat-lompat (3 petak/detik, tidak terpengaruh power-up). Pocong tidak bisa mengambil power-up, menendang, atau mati lagi, tetapi bisa menaruh mercon cabe rawit (jangkauan 1, jeda 8 detik). Cabe rawit memakai aturan ledakan biasa: menghancurkan kardus, membuat pemain hidup gosong, dan memicu ledakan berantai. | v0.3 |
 | Sandal Jepit | Power-up tendang mercon (Bagian 5). | v0.3 |
 | Lemparan Penonton | Di 60 detik terakhir, penonton di luar arena melempar mercon ke petak lantai acak yang kosong. Jeda lemparan menyempit dari 3 detik ke 0,5 detik. Petak tujuan ditandai cincin merah selama mercon terbang (1 detik); setelah mendarat, mercon meledak 1,5 detik kemudian dengan jangkauan 2. Mercon lemparan tidak punya pemilik dan memakai aturan mercon biasa. Urutan petak diundi dari seed ronde. | v0.3 |
-| Bahaya arena | Kejadian khas tiap peta (Bagian 8). | v0.4 |
+| Bahaya arena | Kejadian khas tiap peta (Bagian 8). Kemunculan pertama di detik acak 15-30 (dari seed ronde), lalu setiap 20 detik dihitung dari awal kemunculan sebelumnya. Setiap kemunculan didahului peringatan 2 detik (tanda di arena, banner, dan suara). Bahaya yang sedang berjalan saat ronde selesai dihentikan. | v0.4 |
 | Jenis mercon | Pemain memilih jenis mercon sebelum main: renteng (lurus jauh), air mancur (plus), bantingan (diagonal). Perlu balancing. | v0.6 |
 
 Angka pada tabel (jeda cabe rawit, jeda lemparan, dan lain-lain) adalah angka awal
-untuk playtest. Pocong dan Lemparan Penonton bisa dimatikan di pengaturan ronde.
+untuk playtest. Pocong, Lemparan Penonton, dan Bahaya arena bisa dimatikan di
+pengaturan ronde.
 
 Lemparan Penonton menggantikan rencana awal Barisan Bedug (dinding keras muncul dari
 pinggir ke tengah di menit terakhir). Tujuannya sama, yaitu membuat menit terakhir
@@ -326,15 +335,18 @@ sudah ada di luar arena dan lebih mudah dipahami.
 
 ## 8. Peta
 
-| Peta | Suasana | Bahaya arena (v0.4) | Versi |
+Semua peta berukuran 21 x 15 dengan 8 titik muncul di tempat yang sama. Tembok tiap peta
+tetap, kardusnya diundi dari seed ronde.
+
+| Peta | Tata letak | Bahaya arena (v0.4) | Versi |
 |---|---|---|---|
-| Gang Kampung | Gang sempit di antara rumah, lampu hias | Rombongan takbir keliling naik motor melintas di satu baris setiap 40 detik, didahului tanda peringatan | v0.1 (bahaya v0.4) |
-| Lapangan | Lapangan terbuka, beduk di tengah | Mati lampu: hanya area di sekitar pemain dan obor yang terlihat | v0.4 |
-| Pinggir Kali | Bantaran kali, jembatan bambu | Air naik bertahap dan menutup baris terbawah | v0.4 |
+| Gang Kampung | Pola tiang klasik, kardus 65%. Di luar arena: rumah kampung dan lampu hias | Rombongan takbir bermotor (3 motor) melintasi satu lorong ganjil 10 petak per detik dari kiri atau kanan. Jejaknya berupa api 0,3 detik per petak: pemain gosong, mercon terpicu, kardus hancur dan isinya jatuh. Peringatan: garis merah di lorong itu dan klakson | v0.1 (bahaya v0.4) |
+| Lapangan | Terbuka, tiang jarang, bedug besar (3 petak) di tengah dengan lantai bebas kardus di sekelilingnya, kardus 60%. Di luar arena: rumput, masjid, tenda, gerobak, motor, umbul-umbul | Mati lampu 6 detik: yang terlihat hanya cahaya di sekitar pemain hidup, 4 obor di pojok, percikan sumbu, dan api. Bot tidak terpengaruh. Peringatan: lampu byar-pet | v0.4 |
+| Pinggir Kali | Bagian atas berpola tiang dengan pagar bambu dua petak, tiga baris bawah tepian kali tanpa tiang, kardus 60%. Di luar arena: rumah di utara, kali lebar dengan perahu di selatan, pohon pisang, rumpun bambu, gubuk | Air pasang naik dari bawah sampai 3 baris (1,5 detik per baris), bertahan 3 detik, lalu surut. Di air pemain berjalan setengah kecepatan dan mercon melempem (hilang tanpa meledak, jatah mercon kembali). Peringatan: riak air | v0.4 |
 | Pasar | Lapak-lapak pasar malam | Belum ditentukan | nanti |
 
-Setiap peta punya tata letak dinding keras dan kepadatan kardus sendiri, tetapi
-memakai aturan inti yang sama.
+Properti di dalam arena (bedug, pagar bambu) hanya tampilan; di aturan mereka dinding
+keras biasa.
 
 ## 9. Mode permainan
 
@@ -343,9 +355,21 @@ memakai aturan inti yang sama.
 | Bertahan Hidup | Pemain terakhir yang masih hidup | v0.1 |
 | THR | Pemain dengan amplop THR terbanyak saat waktu habis | v0.4 |
 
-Draft aturan mode THR: amplop keluar dari kardus yang hancur; pemain yang gosong
-menumpahkan setengah amplopnya ke petak sekitar, lalu muncul kembali setelah 3 detik.
-Mode ini tidak memakai pocong.
+Aturan mode THR:
+
+- Kardus yang tidak berisi power-up berpeluang 50% berisi 1 amplop. Amplop keluar saat
+  kardus hancur (oleh ledakan atau rombongan motor) dan diambil dengan berjalan di
+  atasnya. Ledakan tidak menghancurkan amplop.
+- Pemain yang gosong menumpahkan separuh amplopnya, dibulatkan ke atas, ke petak lantai
+  dalam 2 langkah dari tempatnya (tidak menembus tembok atau kardus). Amplop yang jatuh
+  di petak yang sama menumpuk.
+- 3 detik kemudian pemain muncul kembali di titik muncul miliknya, kebal api selama
+  2 detik (badannya berkedip). Power-up yang sudah dikumpulkan tetap dipegang.
+- Ronde selalu berjalan sampai waktu habis. Pemegang amplop terbanyak menang ronde;
+  kalau terbanyaknya sama (termasuk semua 0), seri. Amplop pemain yang sedang gosong
+  tetap dihitung.
+- Pocong tidak dipakai. Lemparan Penonton dan Bahaya arena tetap berlaku sesuai
+  pengaturan.
 
 ## 10. Pengaturan ronde
 
@@ -354,18 +378,19 @@ disimpan di browser. Di mode online menjadi pengaturan lobby room.
 
 | Pengaturan | Pilihan | Default |
 |---|---|---|
-| Peta | Daftar peta yang tersedia (v0.3: hanya Gang Kampung, terkunci) | Gang Kampung |
-| Mode | Bertahan Hidup, THR (v0.3: hanya Bertahan Hidup, terkunci) | Bertahan Hidup |
+| Peta | Gang Kampung, Lapangan, Pinggir Kali, Acak tiap ronde (diundi dari seed) | Acak tiap ronde |
+| Mode | Bertahan Hidup, THR | Bertahan Hidup |
 | Durasi | 3, 4, 5 menit | 3 menit |
 | Jumlah ronde | 1, 3, 5 | 3 |
 | Isi slot kosong dengan bot | Lokal: jumlah pemain total 2-8, slot setelah pemain keyboard diisi bot. Online: ya, tidak | Lokal: 8 pemain |
 | Level bot | Mudah, normal, susah | Normal |
 | Frekuensi power-up | Sedikit, normal, banyak | Normal |
-| Pocong | Nyala, mati | Nyala |
+| Pocong | Nyala, mati (tidak dipakai di mode THR) | Nyala |
 | Lemparan Penonton | Nyala, mati | Nyala |
+| Bahaya arena | Nyala, mati | Nyala |
 
 Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?bots=`,
-`?time=`, `?rounds=`). Nilai dari URL tidak disimpan.
+`?time=`, `?rounds=`, `?map=`, `?mode=`, `?hazards=`). Nilai dari URL tidak disimpan.
 
 ## 11. Visual dan audio
 
@@ -374,8 +399,9 @@ Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?b
 - Google Flow dipakai untuk gambar: tekstur permukaan (lantai, tembok, kardus), latar
   lukisan kampung di sekeliling arena, partikel (api, asap, percikan), ikon power-up,
   dan UI. Detail spesifikasi dan daftar lengkap ada di `docs/design/assets.md`.
-- Audio: bedug, suara mercon, suasana kampung malam, musik latar ceria. Tidak memakai
-  rekaman takbir sebagai efek suara.
+- Audio: bedug, suara mercon, suasana kampung malam (jangkrik, dengung keramaian),
+  musik latar ceria. Suara mulai sebagai sintesis dan bisa diganti file satu per satu
+  (`docs/design/assets.md` Bagian 9). Tidak memakai rekaman takbir sebagai efek suara.
 
 ## 12. Roadmap versi
 
