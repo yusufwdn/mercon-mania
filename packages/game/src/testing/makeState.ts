@@ -58,11 +58,13 @@ export function makeState(
     result: null,
     // Lemparan penonton dimatikan di test: test yang membahasnya menyalakannya sendiri,
     // supaya test lain dengan batas waktu pendek tidak kejatuhan mercon tak terduga.
-    rules: { pocong: true, spectatorThrows: false },
+    // Bahaya arena juga dimatikan dengan alasan yang sama.
+    rules: { pocong: true, spectatorThrows: false, arenaHazards: false },
     incomingThrows: [],
     nextThrowTick: null,
     throwCount: 0,
     throwSeed: 1,
+    hazard: null,
     ...overrides,
   };
 }

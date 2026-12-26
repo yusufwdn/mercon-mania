@@ -24,7 +24,7 @@ function run(state: GameState, ticks: number, inputs: PlayerInput[] = []): GameS
 }
 
 /** Ronde 3 pemain: pemain 0 di (1, 1) akan kena mercon, dua lainnya jauh supaya ronde berjalan terus. */
-function aboutToBurn(rules = { pocong: true, spectatorThrows: false }): GameState {
+function aboutToBurn(rules = { pocong: true, spectatorThrows: false, arenaHazards: false }): GameState {
   return makeState(
     OPEN,
     [{ tileX: 1, tileY: 1 }, { tileX: 7, tileY: 3 }, { tileX: 6, tileY: 3 }],
@@ -47,7 +47,7 @@ describe("rising as a pocong", () => {
   });
 
   it("stays burned for the rest of the round when the pocong twist is off", () => {
-    const end = run(aboutToBurn({ pocong: false, spectatorThrows: false }), POCONG_RISE_TICKS * 3);
+    const end = run(aboutToBurn({ pocong: false, spectatorThrows: false, arenaHazards: false }), POCONG_RISE_TICKS * 3);
     expect(end.players[0]?.status).toBe("burned");
   });
 

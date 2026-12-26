@@ -14,6 +14,20 @@ export {
 } from "./map";
 export type { GameMap, MapConfig, MapId, TileKind, TilePos } from "./map";
 export { FLAME_TICKS, FUSE_TICKS } from "./bombs";
+export {
+  activeTicks,
+  BLACKOUT_TICKS,
+  floodedRows,
+  HAZARD_BY_MAP,
+  HAZARD_WARNING_TICKS,
+  hazardPhase,
+  isRowFlooded,
+  motorcadeHead,
+  MOTORCADE_TICKS_PER_TILE,
+  tideLevel,
+  TIDE_MAX_ROWS,
+} from "./hazards";
+export type { HazardKind, HazardOccurrence, HazardPhase, HazardState } from "./hazards";
 export { Bot } from "./bot/Bot";
 export { BOT_DIFFICULTIES } from "./bot/difficulty";
 export type { BotDifficulty } from "./bot/difficulty";

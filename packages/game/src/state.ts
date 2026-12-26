@@ -1,3 +1,4 @@
+import type { HazardKind, HazardState } from "./hazards";
 import type { GameMap } from "./map";
 
 // Bentuk data state game. Semua state berupa data biasa (angka, string, array, objek)
@@ -132,6 +133,7 @@ export type RoundResult =
  * - rules: twist yang menyala (RoundRules).
  * - incomingThrows, nextThrowTick, throwCount, throwSeed: lemparan penonton (throws.ts).
  *   nextThrowTick null berarti lemparan pertama belum terjadi.
+ * - hazard: jadwal dan keadaan bahaya arena (hazards.ts), null kalau bahaya dimatikan.
  */
 export interface GameState {
   tick: number;
@@ -150,6 +152,7 @@ export interface GameState {
   nextThrowTick: number | null;
   throwCount: number;
   throwSeed: number;
+  hazard: HazardState | null;
 }
 
 /**
@@ -169,10 +172,12 @@ export interface IncomingThrow {
  * nanti cukup mengirim state.
  * - pocong: pemain gosong bangkit jadi pocong.
  * - spectatorThrows: penonton melempar mercon di menit terakhir (throws.ts).
+ * - arenaHazards: bahaya arena milik peta (hazards.ts), keputusan v0.4 9A.
  */
 export interface RoundRules {
   pocong: boolean;
   spectatorThrows: boolean;
+  arenaHazards: boolean;
 }
 
 /**
@@ -202,6 +207,10 @@ export type GameEvent =
   | { type: "playerBurned"; playerId: number }
   | { type: "pocongRose"; playerId: number }
   | { type: "throwIncoming"; throwId: number; tileX: number; tileY: number }
+  | { type: "bombFizzled"; bombId: number; tileX: number; tileY: number }
+  | { type: "hazardWarning"; kind: HazardKind; row: number }
+  | { type: "hazardStarted"; kind: HazardKind }
+  | { type: "hazardEnded"; kind: HazardKind }
   | { type: "powerUpSpawned"; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpCollected"; playerId: number; tileX: number; tileY: number; kind: PowerUpKind }
   | { type: "powerUpDestroyed"; tileX: number; tileY: number; kind: PowerUpKind }

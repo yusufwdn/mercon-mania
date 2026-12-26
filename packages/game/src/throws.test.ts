@@ -31,7 +31,7 @@ const ARENA = mapFromAscii([
 function throwRound(seed = 1, spectatorThrows = true): GameState {
   return makeState(ARENA, [{ tileX: 1, tileY: 1 }, { tileX: 7, tileY: 3 }], [], {
     timeLimitTicks: 70 * 60,
-    rules: { pocong: false, spectatorThrows },
+    rules: { pocong: false, spectatorThrows, arenaHazards: false },
     throwSeed: seed,
   });
 }
@@ -92,7 +92,7 @@ describe("spectator throws", () => {
     // terakhir bisa diamati.
     let current = makeState(ARENA, [], [], {
       timeLimitTicks: 70 * 60,
-      rules: { pocong: false, spectatorThrows: true },
+      rules: { pocong: false, spectatorThrows: true, arenaHazards: false },
     });
     let throwsSeen = 0;
     while (current.tick < 70 * 60) {
@@ -134,7 +134,7 @@ describe("spectator throws", () => {
 describe("bots and spectator throws", () => {
   it("step off a tile as soon as it is marked as a throw target", () => {
     const state = makeState(ARENA, [{ tileX: 4, tileY: 1 }, { tileX: 7, tileY: 3 }], [], {
-      rules: { pocong: false, spectatorThrows: true },
+      rules: { pocong: false, spectatorThrows: true, arenaHazards: false },
       incomingThrows: [{ id: 0, tileX: 4, tileY: 1, landTick: THROW_FLIGHT_TICKS }],
     });
     const bot = new Bot(0, "normal", 1);

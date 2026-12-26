@@ -1,4 +1,5 @@
 import { computeBlastArea, FUSE_TICKS, tryPlaceBomb } from "../bombs";
+import { hazardPhase, motorcadeDanger, TIDE_MAX_ROWS } from "../hazards";
 import { predictBlastTile } from "../kick";
 import { SPECTATOR_OWNER_ID, THROWN_FUSE_TICKS, THROWN_RANGE } from "../throws";
 import { tileIndex, type TilePos } from "../map";
@@ -40,6 +41,10 @@ const IMAGINED_BOMB_ID = -1;
  * Memori bot (Rng, jalur, rencana) disimpan di sini, bukan di GameState, karena bukan
  * bagian dari aturan main. Rng-nya ber-seed, jadi seed ronde yang sama dan input manusia
  * yang sama menghasilkan kelakuan bot yang sama persis (keputusan 3A).
+ *
+ * Bahaya arena: baris yang akan dilewati rombongan motor masuk peta bahaya (jadi bot
+ * menyingkir begitu peringatan muncul), dan selama air pasang bot tidak menaruh mercon di
+ * baris-baris bawah yang bisa tergenang. Mati lampu tidak memengaruhi bot (keputusan 3A).
  *
  * Cara berpikir (setiap thinkIntervalTicks):
  * 1. Berdiri di petak bahaya -> cari petak aman terdekat yang sempat dicapai, kabur.
@@ -172,7 +177,7 @@ export class Bot {
       return false;
     }
 
-    const canPlace = tryPlaceBomb(me, state.bombs, IMAGINED_BOMB_ID) !== null;
+    const canPlace = tryPlaceBomb(me, state.bombs, IMAGINED_BOMB_ID) !== null && !inTideZone(state, myTile.y);
     if (canPlace && this.wantsToAttack(state, me)) {
       const escape = this.escapeAfterPlacing(state, me);
       if (escape !== null) {
@@ -267,7 +272,12 @@ export class Bot {
       const tile = predictBlastTile(state.map, bomb, blockers);
       return { ...bomb, tileX: tile.x, tileY: tile.y };
     });
-    return computeDangerMap(state.map, predicted, state.flames, this.settings.understandsChains);
+    const danger = computeDangerMap(state.map, predicted, state.flames, this.settings.understandsChains);
+    for (const tile of motorcadeDanger(state.hazard, state.map, state.tick)) {
+      const current = danger.ticksUntilFire[tile.index] ?? SAFE;
+      danger.ticksUntilFire[tile.index] = Math.min(current, tile.ticksUntilFire);
+    }
+    return danger;
   }
 
   /**
@@ -289,7 +299,9 @@ export class Bot {
     marginTicks = this.settings.safetyMarginTicks,
   ): TilePos[] | null {
     const bombTiles = tilesOfBombs(state.map.width, bombs);
-    const ticksPerTile = Math.ceil(TILE_UNITS / runner.speed);
+    // Di zona air pasang bot bisa berjalan setengah kecepatan, jadi hitungannya dibuat aman.
+    const speed = inTideZone(state, tileOf(runner).y) ? runner.speed / 2 : runner.speed;
+    const ticksPerTile = Math.ceil(TILE_UNITS / speed);
     const result = searchFrom(state.map, tileOf(runner), ESCAPE_SEARCH_STEPS, (index, steps) => {
       if (bombTiles.has(index)) {
         return false;
@@ -398,6 +410,9 @@ export class Bot {
     const candidates: { index: number; cost: number }[] = [];
     for (const index of safeArea.order) {
       if (this.settings.lookahead && isRiskyDeadEnd(state, me, index)) {
+        continue;
+      }
+      if (inTideZone(state, Math.floor(index / state.map.width))) {
         continue;
       }
       const score = this.spotScore(state, me, index, doomedCrates);
@@ -555,4 +570,17 @@ function distanceToNearest(index: number, width: number, enemies: readonly Playe
     nearest = Math.min(nearest, Math.abs(tile.x - x) + Math.abs(tile.y - y));
   }
   return nearest;
+}
+
+/**
+ * true kalau air pasang sedang berjalan (peringatan atau aktif) dan baris `tileY` termasuk
+ * baris bawah yang bisa tergenang. Mercon yang ditaruh di sana bisa melempem, dan pemain
+ * di sana bisa melambat.
+ */
+function inTideZone(state: GameState, tileY: number): boolean {
+  const hazard = state.hazard;
+  if (hazard === null || hazard.kind !== "tide" || hazardPhase(hazard, state.tick) === null) {
+    return false;
+  }
+  return tileY >= state.map.height - 1 - TIDE_MAX_ROWS && tileY < state.map.height - 1;
 }

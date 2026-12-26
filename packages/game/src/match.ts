@@ -1,5 +1,13 @@
 import { isInFlames, tryPlaceBomb, updateBombs } from "./bombs";
-import { generateMap, tileIndex, type GameMap, type MapConfig } from "./map";
+import {
+  applyMotorcade,
+  createHazard,
+  fizzleFloodedBombs,
+  isRowFlooded,
+  updateHazard,
+  type HazardState,
+} from "./hazards";
+import { generateMap, tileIndex, type GameMap, type MapConfig, type TilePos } from "./map";
 import { applyKicks, slideBombs } from "./kick";
 import { movePlayer } from "./movement";
 import { updateThrows } from "./throws";
@@ -24,6 +32,7 @@ import {
   TICKS_PER_SECOND,
   tileCenterUnits,
   tilesPerSecondToUnitsPerTick,
+  unitsToTile,
 } from "./units";
 
 /** Statistik awal pemain (docs/design/game-design.md Bagian 4.2). */
@@ -42,7 +51,7 @@ export const DEFAULT_ROUND_SECONDS = 180;
 const POWER_UP_SEED_SALT = 0x5bd1e995;
 
 /** Twist bawaan kalau MatchConfig tidak mengisi `rules`: semua menyala. */
-export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true };
+export const DEFAULT_RULES: RoundRules = { pocong: true, spectatorThrows: true, arenaHazards: true };
 
 /**
  * Pengaturan satu ronde.
@@ -105,6 +114,7 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     canKick: false,
   }));
 
+  const rules = config.rules ?? DEFAULT_RULES;
   return {
     tick: 0,
     map,
@@ -117,11 +127,12 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     timeLimitTicks: roundSeconds * TICKS_PER_SECOND,
     phase: "playing",
     result: null,
-    rules: config.rules ?? DEFAULT_RULES,
+    rules,
     incomingThrows: [],
     nextThrowTick: null,
     throwCount: 0,
     throwSeed: seed,
+    hazard: rules.arenaHazards ? createHazard(map.id, seed) : null,
   };
 }
 
@@ -136,11 +147,13 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
  *
  * Urutan dalam satu tick:
  * 0. Hitungan mundur pemain yang sudah kalah: gosong -> bangkit jadi pocong, jeda cabe
- *    rawit pocong berkurang (pocong.ts).
- * 1. Pemain hidup dan pocong bergerak (mercon menghalangi). Lalu pemain bersandal jepit
- *    yang tertahan mercon menendangnya (kick.ts).
- * 2. Mercon yang meluncur maju, lalu mercon dan api dimajukan: sumbu berkurang, ledakan (termasuk berantai), kardus
- *    hancur. Lalu power-up yang kena ledakan hancur dan isi kardus yang hancur muncul.
+ *    rawit pocong berkurang (pocong.ts). Lalu jadwal bahaya arena maju (hazards.ts).
+ * 1. Pemain hidup dan pocong bergerak (mercon menghalangi; di air pasang setengah
+ *    kecepatan). Lalu pemain bersandal jepit yang tertahan mercon menendangnya (kick.ts).
+ * 2. Efek bahaya: mercon di air melempem, motor menyalakan api dan menabrak kardus.
+ *    Lalu mercon yang meluncur maju, mercon dan api dimajukan: sumbu berkurang, ledakan
+ *    (termasuk berantai), kardus hancur. Lalu power-up yang kena ledakan hancur dan isi
+ *    kardus yang hancur muncul.
  * 3. Mercon baru ditaruh (pocong: cabe rawit). Sesudah langkah 2, supaya mercon baru
  *    memakai sumbu penuh.
  *    Lalu lemparan penonton: yang sudah sampai mendarat jadi mercon, dan lemparan baru
@@ -167,11 +180,17 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
     }
     return timer.player;
   });
+  const nextTick = state.tick + 1;
+  const hazardUpdate = updateHazard(state.hazard, state.map, nextTick);
+  const hazard = hazardUpdate.hazard;
+  events.push(...hazardUpdate.events);
 
   // Langkah 1.
   const bombTiles = bombTileIndices(state.map.width, state.bombs);
   const movedPlayers = timedPlayers.map((player, index) =>
-    canAct(player) ? movePlayer(player, inputFor(index).move, state.map, bombTiles) : player,
+    canAct(player)
+      ? moveWithTide(player, inputFor(index).move, state.map, bombTiles, hazard, nextTick)
+      : player,
   );
   const kicks = applyKicks(
     state.map,
@@ -183,7 +202,14 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
   events.push(...kicks.events);
 
   // Langkah 2.
-  const world = advanceWorld({ ...state, bombs: kicks.bombs }, movedPlayers);
+  const fizzled = fizzleFloodedBombs(hazard, state.map, kicks.bombs, nextTick);
+  const motorcade = applyMotorcade(hazard, state.map, state.flames, nextTick);
+  events.push(...fizzled.events, ...motorcade.events);
+  const world = advanceWorld(
+    { ...state, map: motorcade.map, bombs: fizzled.bombs, flames: motorcade.flames },
+    movedPlayers,
+    motorcade.destroyedCrates,
+  );
   events.push(...world.events);
 
   // Langkah 3.
@@ -203,7 +229,6 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
     return bomb.kind === "cabeRawit" ? { ...player, cabeCooldownTicks: CABE_RAWIT_COOLDOWN_TICKS } : player;
   });
 
-  const nextTick = state.tick + 1;
   const throws = updateThrows({ ...state, nextBombId }, bombs, nextTick);
   events.push(...throws.events);
 
@@ -243,9 +268,32 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
       incomingThrows: result === null ? throws.incomingThrows : [],
       nextThrowTick: throws.nextThrowTick,
       throwCount: throws.throwCount,
+      // Bahaya yang sedang berjalan saat ronde selesai dihentikan (lampu menyala lagi,
+      // air surut), supaya layar hasil tidak tertutup gelap atau air.
+      hazard: result === null || hazard === null ? hazard : { ...hazard, current: null },
     },
     events,
   };
+}
+
+/**
+ * Menggerakkan pemain, dengan kecepatan setengah kalau barisnya tergenang air pasang.
+ * Kecepatan asli dikembalikan setelah bergerak, karena air hanya memperlambat selama
+ * pemain berada di dalamnya.
+ */
+function moveWithTide(
+  player: PlayerState,
+  move: PlayerInput["move"],
+  map: GameMap,
+  bombTiles: ReadonlySet<number>,
+  hazard: HazardState | null,
+  tickNumber: number,
+): PlayerState {
+  if (!isRowFlooded(hazard, map, tickNumber, unitsToTile(player.y))) {
+    return movePlayer(player, move, map, bombTiles);
+  }
+  const moved = movePlayer({ ...player, speed: Math.floor(player.speed / 2) }, move, map, bombTiles);
+  return { ...moved, speed: player.speed };
 }
 
 /**
@@ -283,15 +331,21 @@ interface WorldUpdate {
  * Langkah 2 dari tick: mercon yang meluncur, mercon dan api, lalu power-up yang
  * terpengaruh ledakan. Dipakai bersama oleh tick() dan tickAfterRoundEnd().
  * `players` adalah posisi pemain yang menghalangi mercon meluncur (sesudah bergerak).
+ * `hazardCrates` adalah kardus yang sudah dihancurkan bahaya di tick ini (motor), supaya
+ * isinya ikut muncul.
  */
-function advanceWorld(state: GameState, players: readonly PlayerState[]): WorldUpdate {
+function advanceWorld(
+  state: GameState,
+  players: readonly PlayerState[],
+  hazardCrates: readonly TilePos[] = [],
+): WorldUpdate {
   const slidBombs = slideBombs(state.map, state.bombs, players, state.powerUps);
   const bombUpdate = updateBombs(state.map, slidBombs, state.flames);
   const powerUpUpdate = updatePowerUps(
     state.powerUps,
     state.hiddenPowerUps,
     bombUpdate.blastTiles,
-    bombUpdate.destroyedCrates,
+    [...hazardCrates, ...bombUpdate.destroyedCrates],
   );
   return {
     map: bombUpdate.map,

@@ -104,7 +104,7 @@ describe("Bot survival", () => {
       const seeds = [1, 2, 3, 4];
       const survivors = seeds.map((seed) => {
         const state = createMatch(
-          { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false } },
+          { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false, arenaHazards: false } },
           seed,
         );
         const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
@@ -125,7 +125,7 @@ describe("Bots on the other maps", () => {
     it(`8 normal bots keep on average at least 4 alive after 30 seconds on ${map.name}`, () => {
       const seeds = [1, 2, 3, 4];
       const survivors = seeds.map((seed) => {
-        const state = createMatch({ map, playerCount: 8, rules: { pocong: false, spectatorThrows: false } }, seed);
+        const state = createMatch({ map, playerCount: 8, rules: { pocong: false, spectatorThrows: false, arenaHazards: false } }, seed);
         const bots = state.players.map((player) => new Bot(player.id, "normal", seed));
         return runWithBots(state, bots, 30 * 60).players.filter((player) => player.status === "alive").length;
       });
@@ -154,7 +154,7 @@ describe("Bots in a full round", () => {
     it(`8 ${difficulty} bots clear the crates before the round ends`, () => {
       const seed = 3;
       const state = createMatch(
-        { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false } },
+        { map: GANG_KAMPUNG_CONFIG, playerCount: 8, rules: { pocong: false, spectatorThrows: false, arenaHazards: false } },
         seed,
       );
       const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
