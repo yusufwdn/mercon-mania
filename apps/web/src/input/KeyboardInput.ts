@@ -1,4 +1,5 @@
 import type { Direction, PlayerInput } from "@mercon-mania/game";
+import { isTypingInField } from "./typing";
 
 /**
  * Pemetaan tombol untuk satu pemain. Memakai `event.code` (posisi fisik tombol), bukan
@@ -75,7 +76,7 @@ export class KeyboardInput {
 
   private handleKeyDown(event: KeyboardEvent): void {
     const action = findAction(event.code);
-    if (action === null) {
+    if (action === null || isTypingInField(event)) {
       return;
     }
     // Mencegah panah, spasi, dan Enter menggulir halaman atau menekan tombol lain.

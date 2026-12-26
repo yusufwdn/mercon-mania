@@ -1,22 +1,37 @@
+import { mapConfigById, type BotDifficulty, type GameMode, type MatchConfig } from "@mercon-mania/game";
 import {
-  MAP_CONFIGS,
-  mapConfigById,
-  type BotDifficulty,
-  type GameMode,
-  type MapConfig,
-  type MapId,
-  type MatchConfig,
-} from "@mercon-mania/game";
+  DIFFICULTY_CHOICES,
+  MAP_CHOICES,
+  mapForRound,
+  MODE_CHOICES,
+  pickFrom,
+  POWER_UP_CHANCES,
+  POWER_UP_CHOICES,
+  ROUND_SECONDS_CHOICES,
+  TOTAL_ROUNDS_CHOICES,
+  type MapChoice,
+  type PowerUpFrequency,
+  type RoomSettings,
+} from "@mercon-mania/protocol";
 
 // Pengaturan ronde lokal (docs/design/game-design.md Bagian 10): diatur di layar Atur
 // ronde, disimpan di browser (settingsStorage.ts), dan bisa ditimpa lewat URL untuk dev
-// (urlOverrides.ts). Mode online (v0.5) memakai isi yang sama sebagai pengaturan lobby.
+// (urlOverrides.ts). Pilihan yang juga dipakai room online (daftar peta, durasi, peluang
+// power-up, dan lain-lain) ada di @mercon-mania/protocol supaya klien dan server sama;
+// diekspor ulang di sini supaya layar lokal cukup mengimpor dari satu tempat.
 
-/** Frekuensi power-up: seberapa sering kardus berisi power-up. */
-export type PowerUpFrequency = "sedikit" | "normal" | "banyak";
-
-/** Pilihan peta: satu peta tertentu, atau "acak" (peta diundi dari seed setiap ronde). */
-export type MapChoice = MapId | "acak";
+export {
+  DIFFICULTY_CHOICES,
+  MAP_CHOICES,
+  mapForRound,
+  MODE_CHOICES,
+  POWER_UP_CHANCES,
+  POWER_UP_CHOICES,
+  ROUND_SECONDS_CHOICES,
+  TOTAL_ROUNDS_CHOICES,
+  type MapChoice,
+  type PowerUpFrequency,
+};
 
 /**
  * Semua pengaturan ronde lokal.
@@ -60,15 +75,9 @@ export const DEFAULT_SETTINGS: Readonly<RoundSettings> = {
   arenaHazards: true,
 };
 
-/** Pilihan yang tampil di layar Atur ronde. URL boleh memakai nilai di luar daftar ini. */
-export const MAP_CHOICES: readonly MapChoice[] = [...MAP_CONFIGS.map((config) => config.id), "acak"];
-export const MODE_CHOICES: readonly GameMode[] = ["survival", "thr"];
+/** Pilihan khusus mode lokal yang tampil di layar Atur ronde. URL boleh memakai nilai di luar daftar ini. */
 export const HUMAN_COUNT_CHOICES = [1, 2] as const;
 export const PLAYER_COUNT_CHOICES = [2, 3, 4, 5, 6, 7, 8] as const;
-export const DIFFICULTY_CHOICES: readonly BotDifficulty[] = ["easy", "normal", "hard"];
-export const ROUND_SECONDS_CHOICES = [180, 240, 300] as const;
-export const TOTAL_ROUNDS_CHOICES = [1, 3, 5] as const;
-export const POWER_UP_CHOICES: readonly PowerUpFrequency[] = ["sedikit", "normal", "banyak"];
 
 /** Batas yang diterima dari URL dan data tersimpan. */
 export const MAX_PLAYERS = 8;
@@ -85,16 +94,6 @@ export const DIFFICULTY_LABELS: Readonly<Record<BotDifficulty, string>> = {
 export const MODE_LABELS: Readonly<Record<GameMode, string>> = {
   survival: "Bertahan Hidup",
   thr: "THR",
-};
-
-/**
- * Peluang kardus berisi power-up untuk setiap frekuensi. Normal = acuan GDD (30%);
- * sedikit dan banyak setengah kali lebih jarang atau lebih sering.
- */
-export const POWER_UP_CHANCES: Readonly<Record<PowerUpFrequency, number>> = {
-  sedikit: 0.15,
-  normal: 0.3,
-  banyak: 0.45,
 };
 
 /**
@@ -130,22 +129,6 @@ export function withValidHumanCount(settings: RoundSettings): RoundSettings {
   return { ...settings, humanCount: Math.min(settings.humanCount, settings.playerCount) };
 }
 
-/**
- * Peta untuk satu ronde. Pilihan "acak" diundi dari seed ronde, jadi membuka ulang
- * ?seed= yang sama memberi peta yang sama.
- * Contoh dengan 3 peta: seed 7 -> 7 % 3 = 1 -> peta kedua (Lapangan).
- */
-export function mapForRound(choice: MapChoice, seed: number): MapConfig {
-  if (choice !== "acak") {
-    return mapConfigById(choice);
-  }
-  const config = MAP_CONFIGS[Math.abs(Math.trunc(seed)) % MAP_CONFIGS.length];
-  if (config === undefined) {
-    throw new Error("No maps are available");
-  }
-  return config;
-}
-
 /** Nama pilihan peta untuk ditampilkan: nama peta, atau "Acak". */
 export function mapChoiceLabel(choice: MapChoice): string {
   return choice === "acak" ? "Acak tiap ronde" : mapConfigById(choice).name;
@@ -177,6 +160,43 @@ export function matchConfigFor(settings: RoundSettings, seed: number): MatchConf
 export function describeSettings(settings: RoundSettings): string {
   const botCount = settings.playerCount - settings.humanCount;
   const opponents = botCount > 0 ? ` lawan ${botCount} bot ${DIFFICULTY_LABELS[settings.botDifficulty]}` : "";
+  return [
+    describeMapAndMode(settings.map, settings.mode),
+    `${settings.humanCount} pemain${opponents}`,
+    `${settings.totalRounds} ronde x ${formatDuration(settings.roundSeconds)}`,
+    describeTwists(settings),
+  ].join("  |  ");
+}
+
+/**
+ * Ringkasan pengaturan room online untuk lobby, misalnya
+ * "peta acak  |  slot kosong diisi bot normal  |  3 ronde x 3 menit  |  pocong + ...".
+ */
+export function describeRoomSettings(settings: RoomSettings): string {
+  const bots = settings.fillWithBots
+    ? `slot kosong diisi bot ${DIFFICULTY_LABELS[settings.botDifficulty]}`
+    : "tanpa bot";
+  return [
+    describeMapAndMode(settings.map, settings.mode),
+    bots,
+    `${settings.totalRounds} ronde x ${formatDuration(settings.roundSeconds)}`,
+    describeTwists(settings),
+  ].join("  |  ");
+}
+
+/** "Gang Kampung", "peta acak", atau "THR di Lapangan" kalau mode THR. */
+function describeMapAndMode(map: MapChoice, mode: GameMode): string {
+  const mapName = map === "acak" ? "peta acak" : mapConfigById(map).name;
+  return mode === "thr" ? `THR di ${mapName}` : mapName;
+}
+
+/** Twist yang menyala, digabung dengan " + ". Pocong tidak disebut di mode THR karena tidak dipakai. */
+function describeTwists(settings: {
+  mode: GameMode;
+  pocong: boolean;
+  spectatorThrows: boolean;
+  arenaHazards: boolean;
+}): string {
   const twists = [
     settings.pocong && settings.mode !== "thr" ? "pocong" : "",
     settings.spectatorThrows ? "lemparan penonton" : "",
@@ -184,14 +204,7 @@ export function describeSettings(settings: RoundSettings): string {
   ]
     .filter((name) => name !== "")
     .join(" + ");
-  const mapName = settings.map === "acak" ? "peta acak" : mapConfigById(settings.map).name;
-  const map = settings.mode === "thr" ? `THR di ${mapName}` : mapName;
-  return [
-    map,
-    `${settings.humanCount} pemain${opponents}`,
-    `${settings.totalRounds} ronde x ${formatDuration(settings.roundSeconds)}`,
-    twists === "" ? "tanpa twist" : twists,
-  ].join("  |  ");
+  return twists === "" ? "tanpa twist" : twists;
 }
 
 /** Durasi untuk ditampilkan: 180 -> "3 menit", 70 -> "1:10". */
@@ -200,9 +213,4 @@ export function formatDuration(seconds: number): string {
     return `${seconds / 60} menit`;
   }
   return `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-}
-
-/** Nilai `value` kalau ada di daftar pilihan, selain itu `fallback`. */
-function pickFrom<T>(value: unknown, choices: readonly T[], fallback: T): T {
-  return choices.includes(value as T) ? (value as T) : fallback;
 }

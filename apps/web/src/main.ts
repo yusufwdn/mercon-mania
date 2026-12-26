@@ -21,11 +21,13 @@ import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } f
 import { describeSettings, matchConfigFor } from "./settings/roundSettings";
 import { loadSettings } from "./settings/settingsStorage";
 import { applyUrlOverrides } from "./settings/urlOverrides";
+import { readRoomCodeFromUrl } from "./online/onlineStorage";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
 import { GuideScreen } from "./ui/GuideScreen";
 import { Banner } from "./ui/Banner";
 import { Hud } from "./ui/Hud";
 import { HAZARD_TEXT, roundLabel, THR_INTRO } from "./ui/labels";
+import { OnlineScreen } from "./ui/OnlineScreen";
 import { ResultOverlay } from "./ui/ResultOverlay";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
@@ -40,15 +42,17 @@ import { TitleScreen } from "./ui/TitleScreen";
 //     |  ^            |  ^
 //     |  |       hasil ronde: lanjut ke ronde berikutnya, atau juara -> rangkaian baru
 //     v  |
-//   settings (Atur ronde) / guide (Cara main) / customize (Ganti baju), kembali dengan Esc
+//   settings (Atur ronde) / guide (Cara main) / customize (Ganti baju) / online (Main
+//   online), kembali dengan Esc
 // Di belakang menu, arena tetap berjalan dengan bot saja (tanpa pemain keyboard).
-// Membuka halaman dengan ?seed= langsung masuk playing, untuk dev.
+// Membuka halaman dengan ?seed= langsung masuk playing, untuk dev. Membuka link undangan
+// ?room=KTPB langsung membuka layar Main online dengan kode terisi.
 //
 // Satu "rangkaian" adalah beberapa ronde dengan skor (series.ts di game). Skor dicatat
 // saat event roundEnded, dan dibuang saat kembali ke menu.
 
 /** Layar yang sedang aktif. */
-type AppMode = "title" | "settings" | "guide" | "customize" | "playing";
+type AppMode = "title" | "settings" | "guide" | "customize" | "online" | "playing";
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
 const RESULT_DELAY_MS = 1500;
@@ -85,6 +89,7 @@ const title = new TitleScreen(document.body);
 const settingsScreen = new SettingsScreen(document.body);
 const guide = new GuideScreen(document.body);
 const customize = new CustomizeScreen(document.body);
+const online = new OnlineScreen(document.body);
 const keyboard = new KeyboardInput(window);
 const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
 
@@ -95,7 +100,10 @@ if (seedFromUrl !== null) {
 const runner = new MatchRunner(
   seedFromUrl === null ? startMatch(createRandomSeed(), 0) : startMatch(seedFromUrl, settings.humanCount),
 );
-if (seedFromUrl === null) {
+const roomFromUrl = readRoomCodeFromUrl();
+if (roomFromUrl !== null) {
+  showOnline(roomFromUrl);
+} else if (seedFromUrl === null) {
   showTitle();
 } else {
   showPlaying(seedFromUrl);
@@ -164,6 +172,13 @@ function handleScreenRequests(): void {
     guide.open(settings);
   } else if (titleRequest === "customize") {
     showCustomize();
+  } else if (titleRequest === "online") {
+    showOnline(null);
+  }
+
+  if (online.takeBackRequest()) {
+    online.close();
+    showTitle();
   }
 
   if (settingsScreen.takeBackRequest()) {
@@ -218,6 +233,14 @@ function showTitle(): void {
   overlay.hide();
   clearSeedFromUrl();
   title.show(`${describeSettings(settings)}  |  M = suara`);
+}
+
+/** Membuka layar Main online. `roomCode` dari link undangan, null kalau dibuka dari layar judul. */
+function showOnline(roomCode: string | null): void {
+  mode = "online";
+  title.hide();
+  clearSeedFromUrl();
+  online.open(roomCode);
 }
 
 function showCustomize(): void {

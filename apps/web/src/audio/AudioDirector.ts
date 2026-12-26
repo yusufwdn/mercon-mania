@@ -4,6 +4,7 @@ import { AudioEngine } from "./AudioEngine";
 import { eventsToCues } from "./soundCues";
 import { SoundBank } from "./SoundBank";
 import { loadSoundFiles } from "./soundLibrary";
+import { isTypingInField } from "../input/typing";
 
 /**
  * Semua urusan suara di dalam game, dirangkai jadi satu supaya main.ts cukup memanggil
@@ -43,7 +44,7 @@ export class AudioDirector {
 
   private handleKeyDown(event: KeyboardEvent): void {
     this.unlock();
-    if (event.code === "KeyM" && !event.repeat) {
+    if (event.code === "KeyM" && !event.repeat && !isTypingInField(event)) {
       this.onMuteChange(this.engine.toggleMute());
     }
   }

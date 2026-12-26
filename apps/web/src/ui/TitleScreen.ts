@@ -1,8 +1,8 @@
 /** Permintaan dari layar judul, dikerjakan main.ts di awal frame berikutnya. */
-export type TitleRequest = "play" | "settings" | "guide" | "customize";
+export type TitleRequest = "play" | "online" | "settings" | "guide" | "customize";
 
 /**
- * Layar judul: nama game, tombol Main, Atur ronde, Cara main, dan Ganti baju, dan
+ * Layar judul: nama game, tombol Main, Main online, Atur ronde, Cara main, dan Ganti baju, dan
  * ringkasan pengaturan ronde.
  * Tampil di atas arena yang sedang berjalan dengan bot saja, jadi menu tidak terasa mati.
  *
@@ -11,7 +11,8 @@ export type TitleRequest = "play" | "settings" | "guide" | "customize";
  * langsung dari listener, Spasi atau Enter yang dipakai memilih menu bisa ikut terbaca
  * sebagai mercon di tick pertama ronde.
  *
- * Tombol: Enter atau Spasi = Main, S = Atur ronde, H = Cara main, C = Ganti baju.
+ * Tombol: Enter atau Spasi = Main, O = Main online, S = Atur ronde, H = Cara main,
+ * C = Ganti baju.
  * Bisa juga diklik.
  */
 export class TitleScreen {
@@ -35,6 +36,7 @@ export class TitleScreen {
     buttons.className = "title-buttons";
     buttons.append(
       this.createButton("Main", "Enter", "play"),
+      this.createButton("Main online", "O", "online"),
       this.createButton("Atur ronde", "S", "settings"),
       this.createButton("Cara main", "H", "guide"),
       this.createButton("Ganti baju", "C", "customize"),
@@ -94,6 +96,8 @@ export class TitleScreen {
     }
     if (event.code === "Enter" || event.code === "Space") {
       this.request = "play";
+    } else if (event.code === "KeyO") {
+      this.request = "online";
     } else if (event.code === "KeyS") {
       this.request = "settings";
     } else if (event.code === "KeyH") {
