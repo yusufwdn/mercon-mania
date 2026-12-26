@@ -4,11 +4,15 @@ export { Rng } from "./rng";
 export {
   GANG_KAMPUNG_CONFIG,
   generateMap,
+  LAPANGAN_CONFIG,
+  MAP_CONFIGS,
+  mapConfigById,
+  PINGGIR_KALI_CONFIG,
   getTile,
   isInsideMap,
   tileIndex,
 } from "./map";
-export type { GameMap, MapConfig, TileKind, TilePos } from "./map";
+export type { GameMap, MapConfig, MapId, TileKind, TilePos } from "./map";
 export { FLAME_TICKS, FUSE_TICKS } from "./bombs";
 export { Bot } from "./bot/Bot";
 export { BOT_DIFFICULTIES } from "./bot/difficulty";

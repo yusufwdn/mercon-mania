@@ -14,28 +14,116 @@ export interface TilePos {
   y: number;
 }
 
+/** Peta yang tersedia (docs/design/game-design.md Bagian 8). */
+export type MapId = "gangKampung" | "lapangan" | "pinggirKali";
+
 /**
  * Parameter pembuatan peta.
+ * - id, name: pengenal peta dan namanya untuk ditampilkan.
  * - width, height: ukuran peta dalam petak. Harus ganjil supaya pola tiang simetris
  *   (pinggir kanan dan bawah jatuh di koordinat genap, sama seperti tiang).
  * - crateDensity: peluang (0 sampai 1) satu petak lantai yang boleh diisi menjadi kardus.
  * - spawnSafeSteps: semua petak lantai yang bisa dicapai dalam sekian langkah dari titik
  *   muncul dijamin kosong, supaya pemain tidak langsung terjebak di awal ronde.
+ * - layout: cetakan tembok, satu string per baris, atau null untuk pola tiang klasik
+ *   (tiang di setiap x dan y genap). Karakter cetakan:
+ *     "#" dinding keras
+ *     "." lantai, boleh diisi kardus
+ *     "_" lantai yang tidak pernah diisi kardus (misalnya sekeliling bedug Lapangan)
  */
 export interface MapConfig {
+  id: MapId;
+  name: string;
   width: number;
   height: number;
   crateDensity: number;
   spawnSafeSteps: number;
+  layout: readonly string[] | null;
 }
 
 /** Konfigurasi peta Gang Kampung, sesuai docs/design/game-design.md Bagian 4.1. */
 export const GANG_KAMPUNG_CONFIG: MapConfig = {
+  id: "gangKampung",
+  name: "Gang Kampung",
   width: 21,
   height: 15,
   crateDensity: 0.65,
   spawnSafeSteps: 2,
+  layout: null,
 };
+
+/**
+ * Lapangan: terbuka, tiang jarang, bedug besar di tengah (3 petak dinding keras dengan
+ * lantai bebas kardus di sekelilingnya). Ledakan bisa menjalar jauh, jadi kardus yang
+ * jadi tempat berlindung utama.
+ */
+export const LAPANGAN_CONFIG: MapConfig = {
+  id: "lapangan",
+  name: "Lapangan",
+  width: 21,
+  height: 15,
+  crateDensity: 0.6,
+  spawnSafeSteps: 2,
+  layout: [
+    "#####################",
+    "#...................#",
+    "#...................#",
+    "#..#....#...#....#..#",
+    "#...................#",
+    "#.....#.......#.....#",
+    "#......._____.......#",
+    "#...#..._###_...#...#",
+    "#......._____.......#",
+    "#.....#.......#.....#",
+    "#...................#",
+    "#..#....#...#....#..#",
+    "#...................#",
+    "#...................#",
+    "#####################",
+  ],
+};
+
+/**
+ * Pinggir Kali: bagian atas berpola tiang dengan pagar bambu dua petak, tiga baris paling
+ * bawah adalah tepian kali tanpa tiang (tempat air pasang naik, v0.4).
+ */
+export const PINGGIR_KALI_CONFIG: MapConfig = {
+  id: "pinggirKali",
+  name: "Pinggir Kali",
+  width: 21,
+  height: 15,
+  crateDensity: 0.6,
+  spawnSafeSteps: 2,
+  layout: [
+    "#####################",
+    "#...................#",
+    "#.#.#.#.#.#.#.#.#.#.#",
+    "#...................#",
+    "#..##..##...##..##..#",
+    "#...................#",
+    "#.#.#.#.#.#.#.#.#.#.#",
+    "#...................#",
+    "#..##..##...##..##..#",
+    "#...................#",
+    "#.#...#...#...#...#.#",
+    "#...................#",
+    "#...................#",
+    "#...................#",
+    "#####################",
+  ],
+};
+
+/** Semua peta, urut seperti di layar Atur ronde. */
+export const MAP_CONFIGS: readonly MapConfig[] = [GANG_KAMPUNG_CONFIG, LAPANGAN_CONFIG, PINGGIR_KALI_CONFIG];
+
+/** Konfigurasi peta dari id-nya. Melempar Error kalau id tidak dikenal. */
+export function mapConfigById(id: MapId): MapConfig {
+  const config = MAP_CONFIGS.find((candidate) => candidate.id === id);
+  if (config === undefined) {
+    throw new Error(`Unknown map id: ${id}`);
+  }
+  return config;
+}
 
 /**
  * Peta hasil generate.
@@ -44,8 +132,10 @@ export const GANG_KAMPUNG_CONFIG: MapConfig = {
  *   jaringan dibanding array dua dimensi.
  * - spawns: 8 titik muncul, sudah diurutkan supaya pemain tersebar rata (lihat
  *   computeSpawnPoints). Pemain ke-i memakai spawns[i].
+ * - id: peta asalnya, supaya tampilan memilih gaya dan bahaya arena yang cocok.
  */
 export interface GameMap {
+  id: MapId;
   width: number;
   height: number;
   tiles: TileKind[];
@@ -63,7 +153,7 @@ export function generateMap(config: MapConfig, seed: number): GameMap {
   validateMapConfig(config);
 
   const rng = new Rng(seed);
-  const tiles = createBaseLayout(config.width, config.height);
+  const tiles = createBaseLayout(config);
   const spawns = computeSpawnPoints(config.width, config.height);
   const safeIndices = collectSpawnSafeIndices(
     tiles,
@@ -72,9 +162,12 @@ export function generateMap(config: MapConfig, seed: number): GameMap {
     spawns,
     config.spawnSafeSteps,
   );
+  for (const index of collectNoCrateIndices(config)) {
+    safeIndices.add(index);
+  }
   placeCrates(tiles, safeIndices, config.crateDensity, rng);
 
-  return { width: config.width, height: config.height, tiles, spawns };
+  return { id: config.id, width: config.width, height: config.height, tiles, spawns };
 }
 
 /**
@@ -123,7 +216,44 @@ function validateMapConfig(config: MapConfig): void {
   if (!Number.isInteger(spawnSafeSteps) || spawnSafeSteps < 0) {
     throw new Error(`spawnSafeSteps must be a non-negative integer, got ${spawnSafeSteps}`);
   }
+  if (config.layout !== null) {
+    validateLayout(config.layout, width, height);
+  }
 }
+
+/**
+ * Memeriksa cetakan peta: ukurannya sama dengan width x height, hanya memakai karakter
+ * yang dikenal, pinggirnya dinding keras semua, dan tidak ada titik muncul yang tertutup
+ * dinding. Melempar Error dengan posisi yang salah.
+ */
+function validateLayout(layout: readonly string[], width: number, height: number): void {
+  if (layout.length !== height) {
+    throw new Error(`Map layout has ${layout.length} rows, expected ${height}`);
+  }
+  layout.forEach((row, y) => {
+    if (row.length !== width) {
+      throw new Error(`Map layout row ${y} has ${row.length} columns, expected ${width}`);
+    }
+    for (let x = 0; x < width; x++) {
+      const char = row[x] ?? "";
+      if (!LAYOUT_CHARS.has(char)) {
+        throw new Error(`Map layout has unknown character "${char}" at (${x}, ${y})`);
+      }
+      const isBorder = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+      if (isBorder && char !== "#") {
+        throw new Error(`Map layout border must be "#", got "${char}" at (${x}, ${y})`);
+      }
+    }
+  });
+  for (const spawn of computeSpawnPoints(width, height)) {
+    if (layout[spawn.y]?.[spawn.x] === "#") {
+      throw new Error(`Map layout covers the spawn point (${spawn.x}, ${spawn.y}) with a wall`);
+    }
+  }
+}
+
+/** Karakter yang boleh dipakai di cetakan peta (lihat MapConfig.layout). */
+const LAYOUT_CHARS = new Set(["#", ".", "_"]);
 
 /**
  * true kalau posisi (x, y) selalu dinding keras: pinggir peta, atau tiang di
@@ -135,15 +265,33 @@ function isHardWallPosition(x: number, y: number, width: number, height: number)
   return isBorder || isPillar;
 }
 
-/** Membuat peta dasar: dinding keras di posisinya, sisanya lantai. Belum ada kardus. */
-function createBaseLayout(width: number, height: number): TileKind[] {
+/**
+ * Membuat peta dasar: dinding keras di posisinya, sisanya lantai. Belum ada kardus.
+ * Dinding diambil dari cetakan kalau ada, selain itu dari pola tiang klasik.
+ */
+function createBaseLayout(config: MapConfig): TileKind[] {
+  const { width, height, layout } = config;
   const tiles: TileKind[] = [];
   for (let y = 0; y < height; y++) {
     for (let x = 0; x < width; x++) {
-      tiles.push(isHardWallPosition(x, y, width, height) ? "wall" : "floor");
+      const isWall = layout === null ? isHardWallPosition(x, y, width, height) : layout[y]?.[x] === "#";
+      tiles.push(isWall ? "wall" : "floor");
     }
   }
   return tiles;
+}
+
+/** Indeks petak bertanda "_" di cetakan: lantai yang tidak boleh diisi kardus. */
+function collectNoCrateIndices(config: MapConfig): number[] {
+  const indices: number[] = [];
+  config.layout?.forEach((row, y) => {
+    for (let x = 0; x < row.length; x++) {
+      if (row[x] === "_") {
+        indices.push(tileIndex(config.width, x, y));
+      }
+    }
+  });
+  return indices;
 }
 
 /**

@@ -30,7 +30,7 @@ export function mapFromAscii(rows: string[]): GameMap {
     }
   });
 
-  return { width, height, tiles, spawns: [] };
+  return { id: "gangKampung", width, height, tiles, spawns: [] };
 }
 
 function symbolToTile(symbol: string): TileKind {

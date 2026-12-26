@@ -1,5 +1,15 @@
 import { describe, expect, it } from "vitest";
-import { GANG_KAMPUNG_CONFIG, generateMap, getTile, type GameMap, type TilePos } from "./map";
+import {
+  GANG_KAMPUNG_CONFIG,
+  generateMap,
+  getTile,
+  LAPANGAN_CONFIG,
+  MAP_CONFIGS,
+  mapConfigById,
+  PINGGIR_KALI_CONFIG,
+  type GameMap,
+  type TilePos,
+} from "./map";
 
 const SEED = 2026;
 
@@ -107,5 +117,81 @@ describe("generateMap", () => {
   it("throws when reading a tile outside the map", () => {
     expect(() => getTile(map, -1, 0)).toThrow();
     expect(() => getTile(map, 21, 0)).toThrow();
+  });
+});
+
+/**
+ * Semua petak yang bukan dinding keras dan bisa dicapai dari (1, 1), dengan menganggap
+ * kardus bisa dihancurkan (jadi hanya dinding keras yang menghalangi).
+ */
+function reachableFromCorner(map: GameMap): number {
+  const seen = new Set<string>(["1,1"]);
+  const stack: TilePos[] = [{ x: 1, y: 1 }];
+  while (stack.length > 0) {
+    const current = stack.pop();
+    if (current === undefined) {
+      break;
+    }
+    for (const next of neighbors(map, current)) {
+      const key = `${next.x},${next.y}`;
+      if (!seen.has(key) && getTile(map, next.x, next.y) !== "wall") {
+        seen.add(key);
+        stack.push(next);
+      }
+    }
+  }
+  return seen.size;
+}
+
+describe("map layouts", () => {
+  for (const config of MAP_CONFIGS) {
+    describe(config.name, () => {
+      const map = generateMap(config, SEED);
+
+      it("keeps its id so the view can pick the right look", () => {
+        expect(map.id).toBe(config.id);
+        expect(mapConfigById(config.id)).toBe(config);
+      });
+
+      it("has no closed-off area once the crates are gone", () => {
+        const open = map.tiles.filter((tile) => tile !== "wall").length;
+        expect(reachableFromCorner(map)).toBe(open);
+      });
+
+      it("keeps every spawn point and its first steps free", () => {
+        for (const spawn of map.spawns) {
+          expect(getTile(map, spawn.x, spawn.y)).toBe("floor");
+        }
+      });
+    });
+  }
+
+  it("puts the Lapangan bedug in the middle and never covers its ring with crates", () => {
+    for (const seed of [1, 2, 3]) {
+      const map = generateMap(LAPANGAN_CONFIG, seed);
+      expect([9, 10, 11].map((x) => getTile(map, x, 7))).toEqual(["wall", "wall", "wall"]);
+      for (let x = 8; x <= 12; x++) {
+        expect(getTile(map, x, 6)).toBe("floor");
+        expect(getTile(map, x, 8)).toBe("floor");
+      }
+    }
+  });
+
+  it("keeps the bottom three rows of Pinggir Kali free of walls for the tide", () => {
+    const map = generateMap(PINGGIR_KALI_CONFIG, SEED);
+    for (const y of [11, 12, 13]) {
+      for (let x = 1; x < map.width - 1; x++) {
+        expect(getTile(map, x, y)).not.toBe("wall");
+      }
+    }
+  });
+
+  it("rejects a broken layout", () => {
+    const layout = [...(LAPANGAN_CONFIG.layout ?? [])];
+    expect(() => generateMap({ ...LAPANGAN_CONFIG, layout: layout.slice(1) }, SEED)).toThrow(/rows/);
+    const holeInBorder = layout.map((row, y) => (y === 0 ? `.${row.slice(1)}` : row));
+    expect(() => generateMap({ ...LAPANGAN_CONFIG, layout: holeInBorder }, SEED)).toThrow(/border/);
+    const coveredSpawn = layout.map((row, y) => (y === 1 ? `##${row.slice(2)}` : row));
+    expect(() => generateMap({ ...LAPANGAN_CONFIG, layout: coveredSpawn }, SEED)).toThrow(/spawn/);
   });
 });

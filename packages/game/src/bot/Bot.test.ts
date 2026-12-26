@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { getTile, GANG_KAMPUNG_CONFIG } from "../map";
+import { getTile, GANG_KAMPUNG_CONFIG, LAPANGAN_CONFIG, PINGGIR_KALI_CONFIG } from "../map";
 import { createMatch, tick } from "../match";
 import { NO_INPUT, type GameState } from "../state";
 import { makeBomb, makeState } from "../testing/makeState";
@@ -110,6 +110,24 @@ describe("Bot survival", () => {
         const bots = state.players.map((player) => new Bot(player.id, difficulty, seed));
         const after30s = runWithBots(state, bots, 30 * 60);
         return after30s.players.filter((player) => player.status === "alive").length;
+      });
+      const average = survivors.reduce((sum, count) => sum + count, 0) / seeds.length;
+      expect(average).toBeGreaterThanOrEqual(4);
+    });
+  }
+});
+
+describe("Bots on the other maps", () => {
+  // Lapangan hampir tanpa tiang, jadi ledakan menjalar jauh dan tempat berlindung lebih
+  // sedikit. Test ini memastikan bot normal tetap bisa bertahan dan membersihkan kardus
+  // di peta selain Gang Kampung.
+  for (const map of [LAPANGAN_CONFIG, PINGGIR_KALI_CONFIG]) {
+    it(`8 normal bots keep on average at least 4 alive after 30 seconds on ${map.name}`, () => {
+      const seeds = [1, 2, 3, 4];
+      const survivors = seeds.map((seed) => {
+        const state = createMatch({ map, playerCount: 8, rules: { pocong: false, spectatorThrows: false } }, seed);
+        const bots = state.players.map((player) => new Bot(player.id, "normal", seed));
+        return runWithBots(state, bots, 30 * 60).players.filter((player) => player.status === "alive").length;
       });
       const average = survivors.reduce((sum, count) => sum + count, 0) / seeds.length;
       expect(average).toBeGreaterThanOrEqual(4);
