@@ -1,8 +1,9 @@
 /** Permintaan dari layar judul, dikerjakan main.ts di awal frame berikutnya. */
-export type TitleRequest = "play" | "customize";
+export type TitleRequest = "play" | "settings" | "guide" | "customize";
 
 /**
- * Layar judul: nama game, tombol Main dan Ganti baju, dan ringkasan pengaturan ronde.
+ * Layar judul: nama game, tombol Main, Atur ronde, Cara main, dan Ganti baju, dan
+ * ringkasan pengaturan ronde.
  * Tampil di atas arena yang sedang berjalan dengan bot saja, jadi menu tidak terasa mati.
  *
  * Dibuat sekali dari main.ts. Seperti ResultOverlay, kelas ini hanya mencatat permintaan
@@ -10,7 +11,8 @@ export type TitleRequest = "play" | "customize";
  * langsung dari listener, Spasi atau Enter yang dipakai memilih menu bisa ikut terbaca
  * sebagai mercon di tick pertama ronde.
  *
- * Tombol: Enter atau Spasi = Main, C = Ganti baju. Bisa juga diklik.
+ * Tombol: Enter atau Spasi = Main, S = Atur ronde, H = Cara main, C = Ganti baju.
+ * Bisa juga diklik.
  */
 export class TitleScreen {
   private readonly root: HTMLElement;
@@ -33,6 +35,8 @@ export class TitleScreen {
     buttons.className = "title-buttons";
     buttons.append(
       this.createButton("Main", "Enter", "play"),
+      this.createButton("Atur ronde", "S", "settings"),
+      this.createButton("Cara main", "H", "guide"),
       this.createButton("Ganti baju", "C", "customize"),
     );
 
@@ -90,6 +94,10 @@ export class TitleScreen {
     }
     if (event.code === "Enter" || event.code === "Space") {
       this.request = "play";
+    } else if (event.code === "KeyS") {
+      this.request = "settings";
+    } else if (event.code === "KeyH") {
+      this.request = "guide";
     } else if (event.code === "KeyC") {
       this.request = "customize";
     }

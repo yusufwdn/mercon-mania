@@ -1,10 +1,13 @@
 import {
   Bot,
   createMatch,
-  GANG_KAMPUNG_CONFIG,
+  createSeries,
+  recordRound,
+  seriesChampion,
   type GameEvent,
   type GameState,
   type PlayerInput,
+  type SeriesState,
 } from "@mercon-mania/game";
 import { AudioDirector } from "./audio/AudioDirector";
 import { randomLook } from "./character/look";
@@ -14,11 +17,16 @@ import { MatchRunner } from "./match/MatchRunner";
 import { GameView, type PlayerAppearance } from "./render/GameView";
 import { loadTextureLibrary } from "./render/textureLibrary";
 import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
+import { describeSettings, matchConfigFor } from "./settings/roundSettings";
+import { loadSettings } from "./settings/settingsStorage";
+import { applyUrlOverrides } from "./settings/urlOverrides";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
+import { GuideScreen } from "./ui/GuideScreen";
 import { Hud } from "./ui/Hud";
+import { roundLabel } from "./ui/labels";
 import { ResultOverlay } from "./ui/ResultOverlay";
+import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
-import { DIFFICULTY_LABELS, readLocalOptions } from "./urlOptions";
 
 // Titik masuk aplikasi web. Tugasnya hanya merangkai: memilih layar yang aktif, membuat
 // ronde dari seed, membaca keyboard dan bot, menjalankan game loop, dan meneruskan state
@@ -27,15 +35,18 @@ import { DIFFICULTY_LABELS, readLocalOptions } from "./urlOptions";
 //
 // Alur layar:
 //   title --Main--> playing --Esc--> title
-//     |  ^
-//  Ganti baju / Selesai
+//     |  ^            |  ^
+//     |  |       hasil ronde: lanjut ke ronde berikutnya, atau juara -> rangkaian baru
 //     v  |
-//   customize
-// Di belakang title dan customize, arena tetap berjalan dengan 8 bot (tanpa pemain
-// keyboard). Membuka halaman dengan ?seed= langsung masuk playing, untuk dev.
+//   settings (Atur ronde) / guide (Cara main) / customize (Ganti baju), kembali dengan Esc
+// Di belakang menu, arena tetap berjalan dengan bot saja (tanpa pemain keyboard).
+// Membuka halaman dengan ?seed= langsung masuk playing, untuk dev.
+//
+// Satu "rangkaian" adalah beberapa ronde dengan skor (series.ts di game). Skor dicatat
+// saat event roundEnded, dan dibuang saat kembali ke menu.
 
 /** Layar yang sedang aktif. */
-type AppMode = "title" | "customize" | "playing";
+type AppMode = "title" | "settings" | "guide" | "customize" | "playing";
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
 const RESULT_DELAY_MS = 1500;
@@ -52,23 +63,31 @@ let newMapRequested = false;
 let menuRequested = false;
 /** Bot untuk slot setelah pemain keyboard. Dibuat ulang setiap ronde di startMatch(). */
 let bots: Bot[] = [];
+/** Skor rangkaian ronde yang sedang dimainkan, null di menu. */
+let series: SeriesState | null = null;
 
 // Tekstur dari file dimuat dulu, karena ronde pertama (dibangun beberapa baris di bawah)
 // langsung memakainya. File yang belum ada diganti tekstur canvas, jadi ini tidak gagal.
 await loadTextureLibrary();
 
-const options = readLocalOptions();
+/** Pengaturan ronde: tersimpan di browser, ditimpa URL kalau ada (?players=, ?time=, dll). */
+let settings = applyUrlOverrides(loadSettings(), window.location.search);
 const view = new GameView(requireElement("game"));
-const hud = new Hud(requireElement("hud"), requireElement("help"), options.humanCount);
+const hud = new Hud(requireElement("hud"), requireElement("help"));
 const overlay = new ResultOverlay(document.body);
 const title = new TitleScreen(document.body);
+const settingsScreen = new SettingsScreen(document.body);
+const guide = new GuideScreen(document.body);
 const customize = new CustomizeScreen(document.body);
 const keyboard = new KeyboardInput(window);
 const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
 
 const seedFromUrl = readSeedFromUrl();
+if (seedFromUrl !== null) {
+  series = createSeries(settings.totalRounds, settings.playerCount);
+}
 const runner = new MatchRunner(
-  seedFromUrl === null ? startMatch(createRandomSeed(), 0) : startMatch(seedFromUrl, options.humanCount),
+  seedFromUrl === null ? startMatch(createRandomSeed(), 0) : startMatch(seedFromUrl, settings.humanCount),
 );
 if (seedFromUrl === null) {
   showTitle();
@@ -125,11 +144,31 @@ function requireElement(id: string): HTMLElement {
 function handleScreenRequests(): void {
   const titleRequest = title.takeRequest();
   if (titleRequest === "play") {
-    const seed = createRandomSeed();
-    runner.reset(startMatch(seed, options.humanCount));
-    showPlaying(seed);
+    series = null;
+    startNextRound();
+  } else if (titleRequest === "settings") {
+    mode = "settings";
+    title.hide();
+    settingsScreen.open(settings);
+  } else if (titleRequest === "guide") {
+    mode = "guide";
+    title.hide();
+    guide.open(settings);
   } else if (titleRequest === "customize") {
     showCustomize();
+  }
+
+  if (settingsScreen.takeBackRequest()) {
+    settings = settingsScreen.settings;
+    settingsScreen.close();
+    // Ronde bot di belakang menu dibuat ulang supaya langsung memakai pengaturan baru.
+    runner.reset(startMatch(createRandomSeed(), 0));
+    showTitle();
+  }
+
+  if (guide.takeBackRequest()) {
+    guide.close();
+    showTitle();
   }
 
   if (customize.takeBackRequest()) {
@@ -139,16 +178,29 @@ function handleScreenRequests(): void {
 
   if (menuRequested) {
     menuRequested = false;
+    series = null;
     runner.reset(startMatch(createRandomSeed(), 0));
     showTitle();
   }
 
   if (newMapRequested || overlay.takeContinueRequest()) {
     newMapRequested = false;
-    const seed = createRandomSeed();
-    runner.reset(startMatch(seed, options.humanCount));
-    showPlaying(seed);
+    startNextRound();
   }
+}
+
+/**
+ * Memulai ronde berikutnya dengan peta baru. Kalau belum ada rangkaian, atau rangkaian
+ * sebelumnya sudah punya juara, skor dimulai dari nol. Ronde yang diulang dengan R
+ * sebelum selesai tidak mengubah skor, jadi namanya tetap sama ("Ronde 2 dari 3").
+ */
+function startNextRound(): void {
+  if (series === null || seriesChampion(series) !== null) {
+    series = createSeries(settings.totalRounds, settings.playerCount);
+  }
+  const seed = createRandomSeed();
+  runner.reset(startMatch(seed, settings.humanCount));
+  showPlaying(seed);
 }
 
 function showTitle(): void {
@@ -156,13 +208,13 @@ function showTitle(): void {
   hud.setVisible(false);
   overlay.hide();
   clearSeedFromUrl();
-  title.show(describeOptions());
+  title.show(`${describeSettings(settings)}  |  M = suara`);
 }
 
 function showCustomize(): void {
   mode = "customize";
   title.hide();
-  customize.open(options.humanCount);
+  customize.open(settings.humanCount);
 }
 
 /** Masuk ke ronde yang sudah dibuat startMatch(). Seed ditulis ke URL supaya refresh memberi peta yang sama. */
@@ -170,15 +222,8 @@ function showPlaying(seed: number): void {
   mode = "playing";
   title.hide();
   hud.setVisible(true);
-  hud.showHelp(seed, options);
+  hud.startRound(seed, settings, series === null ? "" : roundLabel(series));
   writeSeedToUrl(seed);
-}
-
-/** Ringkasan pengaturan untuk layar judul, misalnya "1 pemain lawan 7 bot normal". */
-function describeOptions(): string {
-  const botCount = options.playerCount - options.humanCount;
-  const opponents = botCount > 0 ? ` lawan ${botCount} bot ${DIFFICULTY_LABELS[options.botDifficulty]}` : "";
-  return `${options.humanCount} pemain${opponents}  |  ubah lewat URL: ?humans=2, ?bots=susah, ?players=4  |  M = suara`;
 }
 
 /**
@@ -189,14 +234,11 @@ function describeOptions(): string {
  * Bot memakai seed ronde, jadi membuka ulang ?seed= yang sama memberi bot yang sama.
  */
 function startMatch(seed: number, humans: number): GameState {
-  const state = createMatch(
-    { map: GANG_KAMPUNG_CONFIG, playerCount: options.playerCount, roundSeconds: options.roundSeconds },
-    seed,
-  );
+  const state = createMatch(matchConfigFor(settings), seed);
   matchHumans = Math.min(humans, state.players.length);
   bots = state.players
     .filter((player) => player.id >= matchHumans)
-    .map((player) => new Bot(player.id, options.botDifficulty, seed));
+    .map((player) => new Bot(player.id, settings.botDifficulty, seed));
   view.showMatch(state, buildAppearances(state, seed), seed);
   overlay.hide();
   keyboard.clearPresses();
@@ -216,18 +258,28 @@ function buildAppearances(state: GameState, seed: number): PlayerAppearance[] {
   }));
 }
 
-/** Mencatat waktu frame saat ronde selesai. Dipanggil setiap frame dengan event frame itu. */
+/**
+ * Mencatat waktu frame saat ronde selesai, dan saat bermain, mencatat hasilnya ke skor
+ * rangkaian. Dipanggil setiap frame dengan event frame itu. Event roundEnded hanya
+ * muncul sekali per ronde, jadi skor tidak tercatat dua kali.
+ */
 function trackRoundEnd(events: readonly GameEvent[], timeMs: number): void {
-  if (events.some((event) => event.type === "roundEnded")) {
+  for (const event of events) {
+    if (event.type !== "roundEnded") {
+      continue;
+    }
     roundEndedAtMs = timeMs;
+    if (mode === "playing" && series !== null) {
+      series = recordRound(series, event.result);
+    }
   }
 }
 
 /** Saat bermain: menampilkan layar hasil RESULT_DELAY_MS setelah ronde selesai. */
 function showResultWhenReady(state: GameState, timeMs: number): void {
   const delayPassed = roundEndedAtMs !== null && timeMs - roundEndedAtMs >= RESULT_DELAY_MS;
-  if (delayPassed && !overlay.isVisible && state.result !== null) {
-    overlay.show(state.result, matchHumans);
+  if (delayPassed && !overlay.isVisible && state.result !== null && series !== null) {
+    overlay.show(state.result, matchHumans, series);
   }
 }
 

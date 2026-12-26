@@ -81,6 +81,55 @@
         margin: 0;
         font-size: 18px;
       }
+      #result .result-subtitle {
+        margin-bottom: 8px;
+        color: #e8dcc8;
+      }
+      .result-standings {
+        display: flex;
+        flex-direction: column;
+        gap: 6px;
+        margin: 12px 0 20px;
+        padding: 12px 20px;
+        background: rgba(27, 18, 32, 0.75);
+        border-radius: 10px;
+      }
+      .result-row {
+        display: flex;
+        align-items: center;
+        gap: 16px;
+      }
+      .result-row.champion .result-name {
+        color: #ffd166;
+        font-weight: bold;
+      }
+      .result-name {
+        width: 90px;
+        padding-left: 8px;
+        border-left: 4px solid;
+      }
+      .result-pip {
+        display: inline-block;
+        width: 14px;
+        height: 14px;
+        margin-right: 6px;
+        border-radius: 50%;
+        border: 2px solid #8f7f9a;
+        box-sizing: border-box;
+      }
+      .result-pip.won {
+        background: #ffd166;
+        border-color: #ffd166;
+      }
+      .hud-title {
+        display: flex;
+        align-items: baseline;
+        gap: 14px;
+        min-width: 300px;
+      }
+      .hud-round {
+        color: #e8dcc8;
+      }
       button {
         font-family: inherit;
         background: #3a2a44;
@@ -107,6 +156,8 @@
       }
       #title[hidden],
       #customize[hidden],
+      #settings[hidden],
+      #guide[hidden],
       #hud[hidden],
       #help[hidden] {
         display: none;
@@ -221,6 +272,138 @@
       button.customize-swatch.active {
         border-color: #ffd166;
         box-shadow: 0 0 0 2px #ffd166;
+      }
+      .menu-panel {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        background: rgba(27, 18, 32, 0.9);
+        color: #e8dcc8;
+      }
+      .menu-box {
+        width: 760px;
+        max-height: calc(100% - 64px);
+        overflow-y: auto;
+        padding: 24px 32px;
+        box-sizing: border-box;
+        background: #2a1c30;
+        border: 2px solid #5c4668;
+        border-radius: 12px;
+      }
+      .menu-box h2 {
+        margin: 0 0 12px;
+        color: #ffd166;
+      }
+      .menu-row {
+        display: flex;
+        align-items: center;
+        padding: 8px 0;
+        border-bottom: 1px solid #3a2a44;
+      }
+      .menu-label {
+        width: 170px;
+        flex-shrink: 0;
+        color: #b8a99a;
+      }
+      .menu-items {
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 6px;
+      }
+      .menu-items button.active {
+        background: #5c4668;
+        border-color: #ffd166;
+      }
+      .menu-locked {
+        font-weight: bold;
+      }
+      .menu-note {
+        margin-left: 6px;
+        color: #8f7f9a;
+        font-size: 13px;
+        font-style: italic;
+      }
+      .menu-actions {
+        display: flex;
+        justify-content: flex-end;
+        gap: 10px;
+        margin-top: 20px;
+      }
+      .guide-box {
+        width: 820px;
+      }
+      .guide-content section {
+        margin-bottom: 18px;
+      }
+      .guide-content h3 {
+        margin: 0 0 8px;
+        color: #ffd166;
+        font-size: 17px;
+      }
+      .guide-content p {
+        margin: 0 0 8px;
+        line-height: 1.45;
+      }
+      .guide-keys {
+        display: grid;
+        grid-template-columns: 60px 1fr;
+        gap: 6px 12px;
+        align-items: center;
+      }
+      .guide-keys kbd {
+        padding: 2px 8px;
+        text-align: center;
+        font-family: inherit;
+        background: #3a2a44;
+        border: 1px solid #5c4668;
+        border-radius: 4px;
+      }
+      .guide-item {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        margin: 6px 0;
+        line-height: 1.4;
+      }
+      .guide-icon {
+        width: 44px;
+        flex-shrink: 0;
+        display: flex;
+        justify-content: center;
+      }
+      .guide-powerup {
+        width: 26px;
+        height: 26px;
+        border-radius: 50%;
+        box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+      }
+      .guide-bomb {
+        position: relative;
+        display: inline-block;
+        border-radius: 3px;
+      }
+      .guide-bomb span {
+        position: absolute;
+        left: -1px;
+        right: -1px;
+        height: 3px;
+      }
+      .guide-twist {
+        width: 40px;
+        padding: 3px 0;
+        text-align: center;
+        font-size: 12px;
+        font-weight: bold;
+        border-radius: 4px;
+        background: #3a2a44;
+        color: #8f7f9a;
+      }
+      .guide-twist.on {
+        background: #52b788;
+        color: #1b1220;
       }
       .customize-actions {
         display: flex;

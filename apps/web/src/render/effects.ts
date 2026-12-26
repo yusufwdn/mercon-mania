@@ -190,7 +190,8 @@ export function buildFlame(): Mesh {
 // Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh walau ikonnya kecil:
 // oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran, hijau = Sandal Jepit.
 
-const POWER_UP_COLORS: Record<PowerUpKind, number> = {
+/** Warna alas setiap power-up. Dipakai juga layar Cara main supaya warnanya sama. */
+export const POWER_UP_COLORS: Readonly<Record<PowerUpKind, number>> = {
   range: 0xff8c1a,
   bombs: 0xe63946,
   speed: 0x4cc9f0,

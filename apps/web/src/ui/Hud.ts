@@ -1,60 +1,66 @@
 import { TICKS_PER_SECOND, TILE_UNITS, type GameState, type PlayerState } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
-import { DIFFICULTY_LABELS, type LocalOptions } from "../urlOptions";
+import { DIFFICULTY_LABELS, type RoundSettings } from "../settings/roundSettings";
 
 /**
- * Bar informasi di atas layar: judul, sisa waktu, jumlah pemain hidup, dan statistik
- * pemain keyboard (P1, dan P2 kalau main berdua).
+ * Bar informasi di atas layar: judul dan nomor ronde, sisa waktu, jumlah pemain hidup,
+ * dan statistik pemain keyboard (P1, dan P2 kalau main berdua).
  *
  * Dibuat sekali dari main.ts. update() dipanggil setiap frame, tetapi teks di DOM hanya
  * diubah kalau isinya berubah. Mengubah DOM 60 kali per detik padahal isinya sama hanya
  * membuat browser menghitung ulang tata letak dengan sia-sia.
  */
 export class Hud {
+  private readonly round: HTMLElement;
   private readonly timer: HTMLElement;
   private readonly alive: HTMLElement;
-  private readonly playerStats: HTMLElement[];
+  private readonly statsGroup: HTMLElement;
+  private playerStats: HTMLElement[] = [];
   private readonly help: HTMLElement;
   private readonly bar: HTMLElement;
   /** Bagian bantuan yang berubah per ronde (tombol, bot, seed), tanpa keterangan suara. */
   private helpText = "";
   private muted = false;
 
-  /**
-   * Input: elemen bar HUD, elemen teks bantuan di bawah, dan jumlah pemain keyboard yang
-   * statistiknya ditampilkan.
-   */
-  constructor(bar: HTMLElement, help: HTMLElement, keyboardPlayers: number) {
+  /** Input: elemen bar HUD dan elemen teks bantuan di bawah. */
+  constructor(bar: HTMLElement, help: HTMLElement) {
     bar.replaceChildren();
     const title = document.createElement("b");
     title.textContent = "MERCON MANIA";
+    this.round = createSpan("hud-round");
+    const titleGroup = createSpan("hud-title");
+    titleGroup.append(title, this.round);
     this.timer = createSpan("hud-timer");
     this.alive = createSpan("hud-alive");
-    this.playerStats = [];
-    for (let index = 0; index < keyboardPlayers; index++) {
-      const stats = createSpan("hud-player");
-      stats.style.borderColor = colorToCss(PLAYER_COLORS[index] ?? 0xffffff);
-      this.playerStats.push(stats);
-    }
-    const statsGroup = createSpan("hud-players");
-    statsGroup.append(...this.playerStats);
-    bar.append(title, this.timer, this.alive, statsGroup);
+    this.statsGroup = createSpan("hud-players");
+    bar.append(titleGroup, this.timer, this.alive, this.statsGroup);
     this.help = help;
     this.bar = bar;
   }
 
   /**
-   * Menampilkan petunjuk tombol, jumlah dan level bot, dan seed ronde. Dipanggil saat
-   * ronde baru dimulai. Keterangan tombol M ditambahkan renderHelp() di belakangnya.
+   * Menyiapkan HUD untuk ronde baru: nama ronde (misalnya "Ronde 2 dari 3"), kotak
+   * statistik untuk setiap pemain keyboard, dan teks bantuan berisi tombol, jumlah dan
+   * level bot, dan seed ronde. Dipanggil main.ts setiap ronde dimulai, karena jumlah
+   * pemain keyboard bisa berubah lewat layar Atur ronde.
    */
-  showHelp(seed: number, options: LocalOptions): void {
+  startRound(seed: number, settings: RoundSettings, roundText: string): void {
+    setText(this.round, roundText);
+    this.playerStats = [];
+    for (let index = 0; index < settings.humanCount; index++) {
+      const stats = createSpan("hud-player");
+      stats.style.borderColor = colorToCss(PLAYER_COLORS[index] ?? 0xffffff);
+      this.playerStats.push(stats);
+    }
+    this.statsGroup.replaceChildren(...this.playerStats);
+
     const parts = ["P1: W A S D + Spasi"];
-    if (options.humanCount >= 2) {
+    if (settings.humanCount >= 2) {
       parts.push("P2: panah + Enter");
     }
-    const botCount = options.playerCount - options.humanCount;
+    const botCount = settings.playerCount - settings.humanCount;
     if (botCount > 0) {
-      parts.push(`${botCount} bot ${DIFFICULTY_LABELS[options.botDifficulty]}`);
+      parts.push(`${botCount} bot ${DIFFICULTY_LABELS[settings.botDifficulty]}`);
     }
     parts.push("R = peta baru", "Esc = menu", `seed ${seed}`);
     this.helpText = parts.join("  |  ");
