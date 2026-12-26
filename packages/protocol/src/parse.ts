@@ -1,0 +1,172 @@
+import {
+  MAX_CLIENT_MESSAGE_BYTES,
+  MAX_ROOM_PLAYERS,
+  type ClientMessage,
+  type ErrorCode,
+  type LobbyMember,
+  type LobbyState,
+  type ServerMessage,
+} from "./messages";
+import { parseRoomSettings } from "./settings";
+
+// Membaca pesan JSON dari jaringan menjadi tipe yang pasti benar. Data dari jaringan
+// tidak bisa dipercaya: bisa rusak, dari versi lama, atau sengaja dibuat aneh. Setiap
+// isian diperiksa satu per satu; pesan yang salah bentuk menghasilkan null, bukan Error,
+// supaya server tidak pernah crash karena satu pesan.
+
+/** Panjang mentah nama paling banyak sebelum dibersihkan. Nama lebih panjang ditolak. */
+const MAX_RAW_NAME_LENGTH = 64;
+/** Ukuran data baju paling besar (JSON), supaya satu pemain tidak bisa mengirim data raksasa ke semua anggota room. */
+const MAX_LOOK_BYTES = 512;
+
+const ERROR_CODES: readonly ErrorCode[] = [
+  "badMessage",
+  "versionMismatch",
+  "roomNotFound",
+  "roomFull",
+  "notHost",
+  "notInRoom",
+  "alreadyInRoom",
+];
+
+/**
+ * Pesan klien dari teks mentah, atau null kalau rusak atau bentuknya salah.
+ * Dipanggil server untuk setiap pesan WebSocket yang masuk.
+ * Contoh: '{"type":"setReady","ready":true}' -> { type: "setReady", ready: true };
+ * '{"type":"setReady"}' -> null.
+ */
+export function parseClientMessage(raw: string): ClientMessage | null {
+  if (raw.length > MAX_CLIENT_MESSAGE_BYTES) {
+    return null;
+  }
+  const data = parseJsonObject(raw);
+  if (data === null) {
+    return null;
+  }
+  switch (data["type"]) {
+    case "createRoom": {
+      const version = data["version"];
+      const name = readName(data["name"]);
+      const look = readLook(data["look"]);
+      if (typeof version !== "number" || name === null || look === undefined) {
+        return null;
+      }
+      return { type: "createRoom", version, name, look };
+    }
+    case "joinRoom": {
+      const version = data["version"];
+      const code = data["code"];
+      const name = readName(data["name"]);
+      const look = readLook(data["look"]);
+      if (typeof version !== "number" || typeof code !== "string" || name === null || look === undefined) {
+        return null;
+      }
+      return { type: "joinRoom", version, code, name, look };
+    }
+    case "setReady":
+      return typeof data["ready"] === "boolean" ? { type: "setReady", ready: data["ready"] } : null;
+    case "updateSettings":
+      return typeof data["settings"] === "object" && data["settings"] !== null
+        ? { type: "updateSettings", settings: parseRoomSettings(data["settings"]) }
+        : null;
+    case "leaveRoom":
+      return { type: "leaveRoom" };
+    default:
+      return null;
+  }
+}
+
+/**
+ * Pesan server dari teks mentah, atau null kalau rusak. Dipanggil klien. Pemeriksaannya
+ * lebih ringan dari parseClientMessage karena server milik sendiri, tetapi tetap cukup
+ * untuk memastikan kode klien tidak membaca isian yang tidak ada.
+ */
+export function parseServerMessage(raw: string): ServerMessage | null {
+  const data = parseJsonObject(raw);
+  if (data === null) {
+    return null;
+  }
+  switch (data["type"]) {
+    case "joined":
+      return typeof data["code"] === "string" && isSlot(data["slot"])
+        ? { type: "joined", code: data["code"], slot: data["slot"] }
+        : null;
+    case "lobby": {
+      const lobby = readLobby(data["lobby"]);
+      return lobby === null ? null : { type: "lobby", lobby };
+    }
+    case "left":
+      return { type: "left" };
+    case "error": {
+      const error = ERROR_CODES.find((code) => code === data["error"]);
+      return error === undefined ? null : { type: "error", error };
+    }
+    default:
+      return null;
+  }
+}
+
+/** JSON.parse yang tidak melempar: objek biasa, atau null untuk teks rusak, array, atau nilai lain. */
+function parseJsonObject(raw: string): Record<string, unknown> | null {
+  try {
+    const value: unknown = JSON.parse(raw);
+    return typeof value === "object" && value !== null && !Array.isArray(value)
+      ? (value as Record<string, unknown>)
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+/** Nama mentah (belum dibersihkan), atau null kalau bukan string atau terlalu panjang. */
+function readName(value: unknown): string | null {
+  return typeof value === "string" && value.length <= MAX_RAW_NAME_LENGTH ? value : null;
+}
+
+/**
+ * Data baju: objek biasa yang JSON-nya tidak lebih dari MAX_LOOK_BYTES. Output undefined
+ * kalau tidak memenuhi (null tetap dianggap salah, karena klien selalu mengirim baju).
+ */
+function readLook(value: unknown): unknown {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) {
+    return undefined;
+  }
+  return JSON.stringify(value).length <= MAX_LOOK_BYTES ? value : undefined;
+}
+
+function isSlot(value: unknown): value is number {
+  return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < MAX_ROOM_PLAYERS;
+}
+
+/** Keadaan lobby dari pesan server, atau null kalau bentuknya salah. */
+function readLobby(value: unknown): LobbyState | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const data = value as Record<string, unknown>;
+  const members = data["members"];
+  if (typeof data["code"] !== "string" || !isSlot(data["hostSlot"]) || !Array.isArray(members)) {
+    return null;
+  }
+  const parsed = members.map(readMember);
+  if (parsed.some((member) => member === null)) {
+    return null;
+  }
+  return {
+    code: data["code"],
+    hostSlot: data["hostSlot"],
+    settings: parseRoomSettings(data["settings"]),
+    members: parsed.filter((member): member is LobbyMember => member !== null),
+  };
+}
+
+function readMember(value: unknown): LobbyMember | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const data = value as Record<string, unknown>;
+  if (!isSlot(data["slot"]) || typeof data["name"] !== "string" || typeof data["ready"] !== "boolean") {
+    return null;
+  }
+  return { slot: data["slot"], name: data["name"], look: data["look"], ready: data["ready"] };
+}
