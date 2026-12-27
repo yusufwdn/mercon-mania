@@ -1,7 +1,7 @@
 import { DEFAULT_ROOM_SETTINGS, PROTOCOL_VERSION, type ServerMessage } from "@mercon-mania/protocol";
 import { describe, expect, it } from "vitest";
 import type { ClientConnection } from "./Room";
-import { ROUND_GAP_MS } from "./Room";
+import { LOBBY_SEAT_HOLD_MS, ROUND_GAP_MS } from "./Room";
 import { RoomServer } from "./RoomServer";
 
 // Test alur ronde online lewat RoomServer, dengan waktu buatan: advance(ms) dipanggil
@@ -44,6 +44,27 @@ function lastError(client: FakeClient): string | undefined {
   return message?.type === "error" ? message.error : undefined;
 }
 
+/** Token kursi dari pesan joined pertama yang diterima klien. */
+function tokenOf(client: FakeClient): string {
+  const joined = messagesOf(client, "joined")[0];
+  if (joined === undefined) {
+    throw new Error(`Client ${client.id} has not joined`);
+  }
+  return joined.token;
+}
+
+function rejoin(server: RoomServer, client: FakeClient, code: string, token: string): void {
+  send(server, client, { type: "rejoinRoom", version: PROTOCOL_VERSION, code, token });
+}
+
+function lastLobbyOf(client: FakeClient): NonNullable<ReturnType<typeof messagesOf<"lobby">>[number]>["lobby"] {
+  const lobby = messagesOf(client, "lobby").at(-1);
+  if (lobby === undefined) {
+    throw new Error(`Client ${client.id} has not received a lobby`);
+  }
+  return lobby.lobby;
+}
+
 /** Menjalankan jam server dari `fromMs` sampai `toMs` dengan langkah 4 ms seperti main.ts. */
 function runClock(server: RoomServer, fromMs: number, toMs: number): number {
   for (let now = fromMs; now <= toMs; now += 4) {
@@ -80,7 +101,16 @@ describe("starting an online round", () => {
     const friendStart = messagesOf(friend, "roundStarted")[0];
     expect(hostStart?.you).toBe(0);
     expect(friendStart?.you).toBe(1);
-    expect(hostStart?.players.map((player) => player.bot)).toEqual([false, false, true, true, true, true, true, true]);
+    expect(hostStart?.players.map((player) => player.control)).toEqual([
+      "human",
+      "human",
+      "bot",
+      "bot",
+      "bot",
+      "bot",
+      "bot",
+      "bot",
+    ]);
     expect(hostStart?.players[1]?.name).toBe("Sari");
     expect(messagesOf(host, "lobby").at(-1)?.lobby.playing).toBe(true);
 
@@ -176,4 +206,115 @@ describe("running an online round", () => {
     expect(lobby?.playing).toBe(false);
     expect(lobby?.members.every((member) => !member.ready)).toBe(true);
   }, 30_000);
+});
+
+describe("reconnecting", () => {
+  it("holds a dropped lobby seat and gives it back with the token", () => {
+    const { server, host, friend } = roomWithFriend();
+    const code = lastLobbyOf(host).code;
+    server.advance(1000);
+    server.handleDisconnect(friend);
+    expect(lastLobbyOf(host).members.map((member) => member.connected)).toEqual([true, false]);
+    // Anggota terputus tidak lagi siap, jadi host belum bisa mulai.
+    send(server, host, { type: "startRound" });
+    expect(lastError(host)).toBe("notReady");
+
+    const comeback = fakeClient(3);
+    rejoin(server, comeback, code, tokenOf(friend));
+    expect(comeback.inbox[0]).toEqual({ type: "joined", code, slot: 1, token: tokenOf(friend) });
+    expect(lastLobbyOf(host).members.map((member) => member.connected)).toEqual([true, true]);
+  });
+
+  it("releases a dropped lobby seat after the hold time and moves the host role then", () => {
+    const { server, host, friend } = roomWithFriend();
+    server.advance(1000);
+    server.handleDisconnect(host);
+    server.advance(1000 + LOBBY_SEAT_HOLD_MS - 1);
+    expect(lastLobbyOf(friend).hostSlot).toBe(0);
+    expect(lastLobbyOf(friend).members).toHaveLength(2);
+
+    server.advance(1000 + LOBBY_SEAT_HOLD_MS);
+    expect(lastLobbyOf(friend).members.map((member) => member.slot)).toEqual([1]);
+    expect(lastLobbyOf(friend).hostSlot).toBe(1);
+  });
+
+  it("refuses an unknown token and a seat that was left on purpose", () => {
+    const { server, host, friend } = roomWithFriend();
+    const code = lastLobbyOf(host).code;
+    const stranger = fakeClient(3);
+    rejoin(server, stranger, code, "bukan-token");
+    expect(lastError(stranger)).toBe("seatExpired");
+
+    send(server, friend, { type: "leaveRoom" });
+    rejoin(server, stranger, code, tokenOf(friend));
+    expect(lastError(stranger)).toBe("seatExpired");
+  });
+
+  it("lets a bot hold a dropped seat mid-round and hands it back on rejoin", () => {
+    const { server, host, friend } = roomWithFriend();
+    const code = lastLobbyOf(host).code;
+    send(server, host, { type: "startRound" });
+    runClock(server, 0, 300);
+    server.handleDisconnect(friend);
+    expect(messagesOf(host, "seatControl").at(-1)).toEqual({ type: "seatControl", playerId: 1, control: "away" });
+    runClock(server, 304, 1000);
+
+    const comeback = fakeClient(3);
+    rejoin(server, comeback, code, tokenOf(friend));
+    expect(comeback.inbox.map((message) => message.type).slice(0, 3)).toEqual(["joined", "lobby", "roundStarted"]);
+    const start = messagesOf(comeback, "roundStarted")[0];
+    expect(start?.you).toBe(1);
+    expect(start?.players[1]?.control).toBe("human");
+    // Ronde dilanjutkan dari state sekarang, bukan dari awal.
+    expect(start?.snapshot.tick).toBeGreaterThan(50);
+    expect(messagesOf(host, "seatControl").at(-1)).toEqual({ type: "seatControl", playerId: 1, control: "human" });
+
+    // Antrean input baru: klien yang dimuat ulang boleh mulai lagi dari nomor 1.
+    send(server, comeback, { type: "input", seq: 1, move: "down", bomb: false });
+    runClock(server, 1004, 1200);
+    expect(messagesOf(comeback, "snapshot").at(-1)?.ack).toBe(1);
+  });
+
+  it("replaces a connection that is still registered on the seat", () => {
+    const { server, host, friend } = roomWithFriend();
+    const code = lastLobbyOf(host).code;
+    const secondTab = fakeClient(3);
+    rejoin(server, secondTab, code, tokenOf(friend));
+    expect(friend.inbox.at(-1)).toEqual({ type: "left" });
+    expect(messagesOf(secondTab, "joined")[0]?.slot).toBe(1);
+    // Koneksi lama yang tertutup belakangan tidak lagi memengaruhi kursi itu.
+    server.handleDisconnect(friend);
+    expect(lastLobbyOf(host).members.map((member) => member.connected)).toEqual([true, true]);
+  });
+
+  it("keeps a solo series going when its only player reloads the page", () => {
+    const server = new RoomServer(() => 0.5);
+    const host = fakeClient(1);
+    send(server, host, { type: "createRoom", version: PROTOCOL_VERSION, name: "Budi", look: {} });
+    const code = lastLobbyOf(host).code;
+    send(server, host, { type: "startRound" });
+    runClock(server, 0, 500);
+    server.handleDisconnect(host);
+    runClock(server, 504, 1500);
+
+    const reloaded = fakeClient(2);
+    rejoin(server, reloaded, code, tokenOf(host));
+    expect(lastLobbyOf(reloaded).playing).toBe(true);
+    expect(messagesOf(reloaded, "roundStarted")[0]?.snapshot.tick).toBeGreaterThan(50);
+  });
+
+  it("stops the series when nobody comes back, then frees the room after the hold time", () => {
+    const { server, host, friend } = roomWithFriend();
+    send(server, host, { type: "startRound" });
+    runClock(server, 0, 200);
+    server.handleDisconnect(host);
+    server.handleDisconnect(friend);
+    server.advance(200 + LOBBY_SEAT_HOLD_MS - 1);
+    expect(server.roomCount).toBe(1);
+    // Rangkaian berhenti, lalu kursi lobby dipegang satu jeda lagi sebelum room dihapus.
+    server.advance(200 + LOBBY_SEAT_HOLD_MS);
+    expect(server.roomCount).toBe(1);
+    server.advance(200 + 2 * LOBBY_SEAT_HOLD_MS);
+    expect(server.roomCount).toBe(0);
+  });
 });

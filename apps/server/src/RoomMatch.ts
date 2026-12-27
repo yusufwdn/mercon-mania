@@ -12,7 +12,7 @@ import {
   type RoundResult,
   type SeriesState,
 } from "@mercon-mania/game";
-import { toSnapshot, type RoundPlayer, type ServerMessage } from "@mercon-mania/protocol";
+import { toSnapshot, type RoundPlayer, type SeatControl, type ServerMessage } from "@mercon-mania/protocol";
 import { InputQueue } from "./InputQueue";
 import type { ClientConnection } from "./Room";
 
@@ -28,9 +28,10 @@ export const SNAPSHOT_EVERY_TICKS = 3;
 const MAX_CATCH_UP_TICKS = 15;
 
 /**
- * Satu kursi di ronde: pemain manusia (client terisi) atau bot.
- * - inputs: antrean input bernomor dari klien pemain ini (InputQueue.ts). Tetap ada
- *   setelah kursi diambil bot, hanya tidak dipakai lagi.
+ * Satu kursi di ronde: pemain manusia (client terisi) atau bot (bot terisi). Siapa yang
+ * mengendalikannya juga tercatat di player.control, untuk dikirim ke klien.
+ * - inputs: antrean input bernomor dari klien pemain ini (InputQueue.ts). Diganti baru
+ *   saat pemiliknya kembali, karena klien yang dimuat ulang memulai nomor input dari 1.
  */
 interface Seat {
   player: RoundPlayer;
@@ -39,12 +40,17 @@ interface Seat {
   inputs: InputQueue;
 }
 
-/** Data kursi yang diberikan Room saat ronde dibuat. client null = bot. */
+/**
+ * Data kursi yang diberikan Room saat ronde dibuat. client null berarti bot yang
+ * menggerakkan: control "bot" untuk slot kosong atau anggota yang sudah keluar, "away"
+ * untuk anggota yang sedang terputus.
+ */
 export interface SeatSetup {
   playerId: number;
   name: string;
   look: unknown;
   client: ClientConnection | null;
+  control: SeatControl;
 }
 
 /**
@@ -72,7 +78,7 @@ export class RoomMatch {
     this.difficulty = difficulty;
     this.state = createMatch(config, seed);
     this.seats = setups.map((setup) => ({
-      player: { playerId: setup.playerId, name: setup.name, look: setup.look, bot: setup.client === null },
+      player: { playerId: setup.playerId, name: setup.name, look: setup.look, control: setup.control },
       client: setup.client,
       bot: setup.client === null ? new Bot(setup.playerId, difficulty, seed) : null,
       inputs: new InputQueue(),
@@ -83,18 +89,24 @@ export class RoomMatch {
     return this.state.phase === "ended";
   }
 
-  /** Masih ada pemain manusia di ronde ini. */
-  get hasHumans(): boolean {
-    return this.seats.some((seat) => seat.client !== null);
-  }
-
   /** Mengirim roundStarted ke setiap pemain manusia, masing-masing dengan playerId-nya sendiri. */
   announceStart(series: SeriesState): void {
-    const snapshot = toSnapshot(this.state);
-    const players = this.seats.map((seat) => seat.player);
     for (const seat of this.seats) {
-      seat.client?.send({ type: "roundStarted", seed: this.seed, players, you: seat.player.playerId, series, snapshot });
+      if (seat.client !== null) {
+        this.sendStartTo(seat.client, seat.player.playerId, series);
+      }
     }
+  }
+
+  /**
+   * Mengirim roundStarted berisi state SEKARANG ke satu klien. Dipakai announceStart di
+   * awal ronde, dan oleh Room untuk pemain yang kembali di tengah ronde: klien membangun
+   * ronde dari snapshot itu dan langsung ikut, tanpa mengulang dari awal.
+   */
+  sendStartTo(client: ClientConnection, playerId: number, series: SeriesState): void {
+    const players = this.seats.map((seat) => seat.player);
+    const snapshot = toSnapshot(this.state);
+    client.send({ type: "roundStarted", seed: this.seed, players, you: playerId, series, snapshot });
   }
 
   /** Memasukkan input bernomor dari satu klien ke antreannya. Klien tanpa kursi diabaikan. */
@@ -103,17 +115,38 @@ export class RoomMatch {
   }
 
   /**
-   * Klien keluar di tengah ronde: kursinya diambil alih bot sampai ronde selesai
-   * (keputusan v0.5 5A), supaya karakternya tidak berdiri diam menjadi sasaran.
+   * Bot mengambil alih kursi playerId, supaya karakternya tidak berdiri diam menjadi
+   * sasaran (keputusan v0.5 5A dan langkah 4 2A). control "away": pemiliknya terputus dan
+   * bisa kembali (restoreHuman). control "bot": pemiliknya keluar, bot sampai ronde selesai.
+   * Perubahannya diumumkan ke semua pemain dengan seatControl.
    */
-  replaceWithBot(clientId: number): void {
-    const seat = this.findSeat(clientId);
-    if (seat === undefined) {
+  handToBot(playerId: number, control: "away" | "bot"): void {
+    const seat = this.seatOf(playerId);
+    if (seat === undefined || seat.player.control === control) {
       return;
     }
     seat.client = null;
-    seat.bot = new Bot(seat.player.playerId, this.difficulty, this.seed);
-    seat.player = { ...seat.player, bot: true };
+    seat.bot ??= new Bot(playerId, this.difficulty, this.seed);
+    this.setControl(seat, control);
+  }
+
+  /**
+   * Pemilik kursi kembali setelah terputus: bot dilepas dan input diambil lagi dari
+   * `client`. Antrean input dibuat baru, karena klien yang dimuat ulang (F5) memulai
+   * nomor input dari 1, yang akan dianggap input lama oleh antrean sebelumnya.
+   * Room mengirim roundStarted ke klien itu sesudahnya (sendStartTo).
+   */
+  restoreHuman(playerId: number, client: ClientConnection): void {
+    const seat = this.seatOf(playerId);
+    if (seat === undefined) {
+      return;
+    }
+    // Diumumkan sebelum client dipasang, supaya klien yang kembali tidak menerima
+    // seatControl sebelum joined; ia mendapat keadaan lengkap dari roundStarted.
+    this.setControl(seat, "human");
+    seat.client = client;
+    seat.bot = null;
+    seat.inputs = new InputQueue();
   }
 
   /**
@@ -178,7 +211,20 @@ export class RoomMatch {
     this.ticksSinceSnapshot = 0;
   }
 
+  /** Mencatat pengendali baru satu kursi dan mengumumkannya ke semua pemain manusia. */
+  private setControl(seat: Seat, control: SeatControl): void {
+    seat.player = { ...seat.player, control };
+    const message: ServerMessage = { type: "seatControl", playerId: seat.player.playerId, control };
+    for (const other of this.seats) {
+      other.client?.send(message);
+    }
+  }
+
   private findSeat(clientId: number): Seat | undefined {
     return this.seats.find((seat) => seat.client?.id === clientId);
+  }
+
+  private seatOf(playerId: number): Seat | undefined {
+    return this.seats.find((seat) => seat.player.playerId === playerId);
   }
 }

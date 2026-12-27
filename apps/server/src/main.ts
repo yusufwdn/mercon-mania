@@ -15,10 +15,11 @@ import { RoomServer } from "./RoomServer";
 /** Port bawaan server room. Klien web memakai port yang sama (net/serverUrl.ts). */
 const DEFAULT_PORT = 8787;
 /**
- * Jeda ping. Koneksi yang mati tanpa sempat menutup (laptop tidur, WiFi putus) tidak
- * memicu "close"; ping berkala membuat server menyadarinya dalam paling lama 2 jeda.
+ * Jeda ping WebSocket. Koneksi yang mati tanpa sempat menutup (laptop tidur, WiFi putus)
+ * tidak memicu "close"; ping berkala membuat server menyadarinya dalam paling lama 2 jeda
+ * (6 detik), lalu kursinya dipegang bot sampai pemiliknya kembali (keputusan langkah 4 5A).
  */
-const HEARTBEAT_MS = 10_000;
+const HEARTBEAT_MS = 3_000;
 /** Jeda jam ronde. Lebih rapat dari 1 tick (16,7 ms) supaya tick berjalan merata. */
 const ADVANCE_MS = 4;
 

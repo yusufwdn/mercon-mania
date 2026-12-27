@@ -24,6 +24,12 @@ import { RoomMatch, type SeatSetup } from "./RoomMatch";
 export const ROUND_GAP_MS = 8000;
 /** Seed ronde paling besar, sama dengan batas seed di web. */
 const MAX_SEED = 2147483647;
+/**
+ * Berapa lama kursi anggota yang terputus dipegang di lobby (keputusan langkah 4 3A).
+ * Selama rangkaian ronde berjalan, kursi dipegang sampai rangkaian selesai, karena bot
+ * yang memainkannya dan tidak ada orang lain yang bisa masuk.
+ */
+export const LOBBY_SEAT_HOLD_MS = 30_000;
 
 /**
  * Satu koneksi klien, dilihat dari logika room. Dibuat main.ts untuk setiap WebSocket,
@@ -35,13 +41,28 @@ export interface ClientConnection {
   send(message: ServerMessage): void;
 }
 
-/** Anggota room: koneksinya, data dari pesan join, dan status siap di lobby. */
+/**
+ * Anggota room: koneksinya, data dari pesan join, dan status siap di lobby.
+ * - client: null selama koneksinya putus (anggota "terputus", kursinya dipegang).
+ * - token: rahasia untuk masuk lagi ke kursi ini (rejoinMember).
+ * - awayUntilMs: kapan kursi anggota terputus dilepas, null kalau dipegang sampai
+ *   rangkaian selesai atau kalau anggota tersambung.
+ */
 interface Member {
-  client: ClientConnection;
+  client: ClientConnection | null;
+  token: string;
   slot: number;
   name: string;
   look: unknown;
   ready: boolean;
+  awayUntilMs: number | null;
+}
+
+/** Hasil rejoinMember: slot yang kembali, dan koneksi lama yang digantikan (kalau masih tercatat). */
+export interface RejoinResult {
+  slot: number;
+  token: string;
+  replaced: ClientConnection | null;
 }
 
 /**
@@ -58,6 +79,13 @@ interface Member {
  *     ^                                          |
  *     +------------- sudah ada juara ------------+
  * Selama bermain (playing), anggota baru ditolak dan anggota yang keluar diganti bot.
+ *
+ * Keluar dan terputus dibedakan (langkah 4):
+ * - keluar (removeMember): tombol Keluar atau Esc. Kursi langsung dilepas.
+ * - terputus (disconnectMember): koneksi putus tanpa pamit. Kursi dipegang untuk
+ *   pemiliknya, dan selama ronde bot memainkannya. Pemiliknya bisa kembali dengan token
+ *   (rejoinMember). Kalau tidak kembali sampai batas waktunya, kursi dilepas di advance().
+ *   Host yang terputus tetap host sampai kursinya dilepas (keputusan langkah 4 4A).
  */
 export class Room {
   readonly code: string;
@@ -76,6 +104,14 @@ export class Room {
    * anggota yang keluar di tengah rangkaian.
    */
   private slotByPlayerId: (number | null)[] = [];
+  /** Waktu dari advance() terakhir. Dipakai untuk batas waktu kursi anggota terputus. */
+  private nowMs = 0;
+  /**
+   * Kapan rangkaian dihentikan karena semua anggota terputus, null kalau masih ada yang
+   * tersambung. Diberi jeda yang sama dengan kursi lobby, supaya pemain yang main
+   * sendirian dengan bot lalu menekan F5 tidak kehilangan rangkaiannya.
+   */
+  private abandonedUntilMs: number | null = null;
 
   /** `random` dipakai untuk seed ronde; test memberi angka tetap. */
   constructor(code: string, random: () => number) {
@@ -94,10 +130,11 @@ export class Room {
 
   /**
    * Memasukkan klien ke slot kosong terkecil. Nama dibersihkan dengan sanitizeName;
-   * nama kosong menjadi "Pemain <slot+1>". Anggota pertama menjadi host.
+   * nama kosong menjadi "Pemain <slot+1>". Anggota pertama menjadi host. `token` dibuat
+   * RoomServer dan dikirim ke klien di pesan joined.
    * Output: nomor slot, atau null kalau room sudah penuh.
    */
-  addMember(client: ClientConnection, rawName: string, look: unknown): number | null {
+  addMember(client: ClientConnection, rawName: string, look: unknown, token: string): number | null {
     const slot = this.findFreeSlot();
     if (slot === null) {
       return null;
@@ -106,25 +143,88 @@ export class Room {
     if (this.members.size === 0) {
       this.hostSlot = slot;
     }
-    this.members.set(slot, { client, slot, name, look, ready: false });
+    this.members.set(slot, { client, token, slot, name, look, ready: false, awayUntilMs: null });
     return slot;
   }
 
   /**
-   * Mengeluarkan klien dari room. Kalau yang keluar host, peran host pindah ke anggota
-   * dengan slot terkecil (keputusan v0.5 4A). Tidak melakukan apa-apa kalau klien bukan
-   * anggota.
+   * Anggota keluar dengan sengaja (tombol Keluar atau Esc): kursinya langsung dilepas.
+   * Tidak melakukan apa-apa kalau klien bukan anggota.
    */
   removeMember(clientId: number): void {
+    const member = this.findMember(clientId);
+    if (member !== undefined) {
+      this.releaseSeat(member);
+    }
+  }
+
+  /**
+   * Koneksi anggota putus tanpa pamit. Anggota tetap di room dengan status terputus dan
+   * status siapnya dilepas. Di tengah rangkaian, bot memegang kursinya sampai ia kembali;
+   * di lobby, kursinya dipegang LOBBY_SEAT_HOLD_MS. Kalau semua anggota terputus di
+   * tengah rangkaian dan tidak ada yang kembali dalam LOBBY_SEAT_HOLD_MS, rangkaian
+   * dihentikan: tidak ada gunanya bot bermain tanpa penonton.
+   */
+  disconnectMember(clientId: number): void {
     const member = this.findMember(clientId);
     if (member === undefined) {
       return;
     }
-    this.members.delete(member.slot);
-    this.match?.replaceWithBot(clientId);
-    if (member.slot === this.hostSlot) {
-      const nextHost = Math.min(...this.members.keys());
-      this.hostSlot = Number.isFinite(nextHost) ? nextHost : 0;
+    member.client = null;
+    member.ready = false;
+    if (!this.isPlaying) {
+      member.awayUntilMs = this.nowMs + LOBBY_SEAT_HOLD_MS;
+      return;
+    }
+    member.awayUntilMs = null;
+    const playerId = this.playerIdOf(member.slot);
+    if (playerId !== null) {
+      this.match?.handToBot(playerId, "away");
+    }
+    if (this.connectedCount === 0) {
+      this.abandonedUntilMs = this.nowMs + LOBBY_SEAT_HOLD_MS;
+    }
+  }
+
+  /**
+   * Klien masuk lagi ke kursi yang tokennya cocok. Kalau kursi itu masih tercatat punya
+   * koneksi (koneksi lama belum ketahuan putus, atau tab yang sama dibuka dua kali),
+   * koneksi lama digantikan dan dikembalikan supaya RoomServer bisa melepasnya. Di tengah
+   * rangkaian, kursi di ronde dikembalikan dari bot ke klien ini.
+   * Output: null kalau tidak ada kursi dengan token itu.
+   * Pemanggil mengirim joined dan lobby dulu, baru sendRoundState().
+   */
+  rejoinMember(client: ClientConnection, token: string): RejoinResult | null {
+    const member = [...this.members.values()].find((candidate) => candidate.token === token);
+    if (member === undefined) {
+      return null;
+    }
+    const replaced = member.client;
+    member.client = client;
+    member.awayUntilMs = null;
+    this.abandonedUntilMs = null;
+    const playerId = this.playerIdOf(member.slot);
+    if (playerId !== null) {
+      this.match?.restoreHuman(playerId, client);
+    }
+    return { slot: member.slot, token: member.token, replaced };
+  }
+
+  /**
+   * Mengirim keadaan ronde ke anggota yang baru kembali: roundStarted dengan state
+   * sekarang, dan roundOver kalau ronde sudah selesai dan room sedang menunggu ronde
+   * berikutnya. Tidak mengirim apa-apa di lobby.
+   */
+  sendRoundState(client: ClientConnection): void {
+    const member = this.findMember(client.id);
+    const playerId = member === undefined ? null : this.playerIdOf(member.slot);
+    if (this.match === null || this.series === null || playerId === null) {
+      return;
+    }
+    this.match.sendStartTo(client, playerId, this.series);
+    if (this.nextStepAtMs !== null) {
+      const secondsUntilNext = Math.max(0, Math.ceil((this.nextStepAtMs - this.nowMs) / 1000));
+      client.send({ type: "roundOver", series: this.series, secondsUntilNext });
     }
   }
 
@@ -205,10 +305,23 @@ export class Room {
   }
 
   /**
-   * Dipanggil RoomServer berkali-kali per detik. Memajukan ronde, mencatat skor saat ronde
-   * selesai, dan setelah jeda memulai ronde berikutnya atau kembali ke lobby.
+   * Dipanggil RoomServer berkali-kali per detik. Melepas kursi anggota terputus yang
+   * batas waktunya habis, lalu memajukan rangkaian ronde.
    */
   advance(nowMs: number): void {
+    this.nowMs = nowMs;
+    this.releaseExpiredSeats();
+    if (this.abandonedUntilMs !== null && nowMs >= this.abandonedUntilMs) {
+      this.endSeries();
+    }
+    this.advanceSeries(nowMs);
+  }
+
+  /**
+   * Memajukan ronde, mencatat skor saat ronde selesai, dan setelah jeda memulai ronde
+   * berikutnya atau kembali ke lobby.
+   */
+  private advanceSeries(nowMs: number): void {
     if (this.match === null || this.series === null) {
       return;
     }
@@ -233,7 +346,13 @@ export class Room {
   toLobbyState(): LobbyState {
     const members = [...this.members.values()]
       .sort((a, b) => a.slot - b.slot)
-      .map((member) => ({ slot: member.slot, name: member.name, look: member.look, ready: member.ready }));
+      .map((member) => ({
+        slot: member.slot,
+        name: member.name,
+        look: member.look,
+        ready: member.ready,
+        connected: member.client !== null,
+      }));
     return {
       code: this.code,
       hostSlot: this.hostSlot,
@@ -250,8 +369,58 @@ export class Room {
 
   private broadcast(message: ServerMessage): void {
     for (const member of this.members.values()) {
-      member.client.send(message);
+      member.client?.send(message);
     }
+  }
+
+  /** Jumlah anggota yang koneksinya sedang tersambung. */
+  private get connectedCount(): number {
+    return [...this.members.values()].filter((member) => member.client !== null).length;
+  }
+
+  /** playerId anggota di slot itu pada rangkaian ini, atau null kalau tidak ikut. */
+  private playerIdOf(slot: number): number | null {
+    if (!this.isPlaying) {
+      return null;
+    }
+    const playerId = this.slotByPlayerId.indexOf(slot);
+    return playerId === -1 ? null : playerId;
+  }
+
+  /**
+   * Melepas kursi satu anggota: keluar dari room, kursinya di ronde dipegang bot sampai
+   * ronde selesai. Kalau ia host, peran host pindah ke anggota tersambung dengan slot
+   * terkecil (atau slot terkecil kalau semua sedang terputus).
+   */
+  private releaseSeat(member: Member): void {
+    this.members.delete(member.slot);
+    const playerId = this.playerIdOf(member.slot);
+    if (playerId !== null) {
+      this.match?.handToBot(playerId, "bot");
+    }
+    if (member.slot === this.hostSlot) {
+      this.hostSlot = this.pickNextHost();
+    }
+  }
+
+  private pickNextHost(): number {
+    const remaining = [...this.members.values()].sort((a, b) => a.slot - b.slot);
+    const connected = remaining.find((member) => member.client !== null);
+    return connected?.slot ?? remaining[0]?.slot ?? 0;
+  }
+
+  /** Melepas kursi anggota terputus yang batas waktunya sudah lewat, lalu mengabari anggota lain. */
+  private releaseExpiredSeats(): void {
+    const expired = [...this.members.values()].filter(
+      (member) => member.client === null && member.awayUntilMs !== null && this.nowMs >= member.awayUntilMs,
+    );
+    if (expired.length === 0) {
+      return;
+    }
+    for (const member of expired) {
+      this.releaseSeat(member);
+    }
+    this.broadcastLobby();
   }
 
   /**
@@ -289,31 +458,42 @@ export class Room {
 
   /**
    * Kursi untuk ronde baru dari pembagian playerId rangkaian ini. Anggota yang sudah
-   * keluar (slotnya kosong) digantikan bot dengan nama "Bot N". Selama bermain tidak ada
-   * anggota baru, jadi slot yang terisi pasti milik orang yang sama sejak awal rangkaian.
+   * keluar (slotnya kosong) digantikan bot dengan nama "Bot N". Anggota yang sedang
+   * terputus tetap memakai nama dan bajunya, dimainkan bot sampai ia kembali. Selama
+   * bermain tidak ada anggota baru, jadi slot yang terisi pasti milik orang yang sama
+   * sejak awal rangkaian.
    */
   private buildSeats(): SeatSetup[] {
-    return this.slotByPlayerId.map((slot, playerId) => {
+    return this.slotByPlayerId.map((slot, playerId): SeatSetup => {
       const member = slot === null ? undefined : this.members.get(slot);
-      return member === undefined
-        ? { playerId, name: `Bot ${playerId + 1}`, look: null, client: null }
-        : { playerId, name: member.name, look: member.look, client: member.client };
+      if (member === undefined) {
+        return { playerId, name: `Bot ${playerId + 1}`, look: null, client: null, control: "bot" };
+      }
+      const control = member.client === null ? "away" : "human";
+      return { playerId, name: member.name, look: member.look, client: member.client, control };
     });
   }
 
-  /** Rangkaian selesai: kembali ke lobby, semua status siap dikosongkan. */
+  /**
+   * Rangkaian selesai: kembali ke lobby, semua status siap dikosongkan. Anggota yang
+   * masih terputus mulai dihitung batas waktu lobby-nya dari sekarang.
+   */
   private endSeries(): void {
     this.series = null;
     this.match = null;
     this.nextStepAtMs = null;
+    this.abandonedUntilMs = null;
     for (const member of this.members.values()) {
       member.ready = false;
+      if (member.client === null) {
+        member.awayUntilMs = this.nowMs + LOBBY_SEAT_HOLD_MS;
+      }
     }
     this.broadcastLobby();
   }
 
   private findMember(clientId: number): Member | undefined {
-    return [...this.members.values()].find((member) => member.client.id === clientId);
+    return [...this.members.values()].find((member) => member.client?.id === clientId);
   }
 
   private findFreeSlot(): number | null {

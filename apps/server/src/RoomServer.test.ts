@@ -52,10 +52,14 @@ describe("RoomServer lobby", () => {
     const friend = fakeClient(2);
 
     create(server, host, "Budi");
-    expect(host.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 0 });
+    expect(host.inbox[0]).toMatchObject({ type: "joined", code: "AAAAAA", slot: 0 });
 
     join(server, friend, " aaaaaa ", "Sari");
-    expect(friend.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 1 });
+    expect(friend.inbox[0]).toMatchObject({ type: "joined", code: "AAAAAA", slot: 1 });
+    const hostToken = host.inbox[0]?.type === "joined" ? host.inbox[0].token : "";
+    const friendToken = friend.inbox[0]?.type === "joined" ? friend.inbox[0].token : "";
+    expect(hostToken).toMatch(/^[0-9a-f]{32}$/);
+    expect(friendToken).not.toBe(hostToken);
     expect(lastLobby(host).members.map((member) => member.name)).toEqual(["Budi", "Sari"]);
     expect(lastLobby(friend)).toEqual(lastLobby(host));
     expect(lastLobby(host).hostSlot).toBe(0);
@@ -105,7 +109,7 @@ describe("RoomServer lobby", () => {
     join(server, b, "AAAAAA", "B");
     join(server, c, "AAAAAA", "C");
 
-    server.handleDisconnect(a);
+    send(server, a, { type: "leaveRoom" });
     expect(lastLobby(b).hostSlot).toBe(1);
 
     send(server, b, { type: "leaveRoom" });
@@ -113,18 +117,17 @@ describe("RoomServer lobby", () => {
     expect(lastLobby(c).hostSlot).toBe(2);
 
     join(server, d, "AAAAAA", "D");
-    expect(d.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 0 });
+    expect(d.inbox[0]).toMatchObject({ type: "joined", code: "AAAAAA", slot: 0 });
     expect(lastLobby(c).members.map((member) => member.slot)).toEqual([0, 2]);
   });
 
-  it("deletes empty rooms", () => {
+  it("deletes a room as soon as its last member leaves", () => {
     const server = new RoomServer(steppingRandom());
     const host = fakeClient(1);
     create(server, host, "Budi");
     expect(server.roomCount).toBe(1);
-    server.handleDisconnect(host);
+    send(server, host, { type: "leaveRoom" });
     expect(server.roomCount).toBe(0);
-    join(server, fakeClient(2), "AAAAAA", "Sari");
   });
 
   it("refuses a ninth player, unknown codes, old clients, and double joins", () => {
