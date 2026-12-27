@@ -67,19 +67,25 @@ core) dan memori proses 73-75 MB. Dengan 0,1 CPU masih ada ruang untuk beberapa 
 ### 4. Blueprint (`render.yaml`)
 
 `runtime: docker`, `plan: free`, `region: singapore` (terdekat dari Jakarta, tidak bisa
-diganti setelah dibuat), `healthCheckPath: /health`, `autoDeployTrigger: commit`. Render
+diganti setelah dibuat), `healthCheckPath: /health`, `autoDeployTrigger: "off"`. Render
 mengisi `PORT` sendiri (10000) dan server membacanya.
 
-Membuat layanan: dashboard Render -> New -> Blueprint -> pilih repo ini -> Apply. Setelah
-itu setiap push ke `main` dideploy otomatis, dan lalu lintas baru dialihkan setelah
-`/health` menjawab 200.
+Membuat layanan: dashboard Render -> New -> Blueprint -> pilih repo ini -> Apply. Lalu
+lintas baru dialihkan ke versi baru setelah `/health` menjawab 200.
 
-Syarat deploy otomatis: repo dipilih lewat akun GitHub yang terhubung ke Render (Account
-Settings -> Git providers), bukan lewat URL repo publik. Layanan dari URL publik tidak
-menerima kabar push dari GitHub, jadi `autoDeployTrigger` diabaikan dan setiap versi baru
-harus dideploy manual (Manual Deploy -> Deploy latest commit). Deploy otomatis ini juga
-tidak muncul di tab Actions GitHub: yang memicunya aplikasi GitHub milik Render, bukan
-workflow di repo.
+Deploy otomatis bawaan Render hanya jalan kalau repo dipilih lewat akun GitHub yang
+terhubung ke Render (Account Settings -> Git providers). Layanan ini dibuat dari URL repo
+publik, jadi Render tidak pernah tahu ada push baru, dan `autoDeployTrigger: commit` yang
+dulu tertulis di sini tidak berpengaruh apa-apa. Itu baru ketahuan setelah merge pertama
+di v0.6 tidak muncul di situs.
+
+Penggantinya workflow `.github/workflows/ci.yml`: setiap push ke `main` menjalankan
+typecheck, test, dan build, lalu kalau semuanya lolos memanggil deploy hook Render dengan
+`curl --request POST`. Deploy hook adalah URL rahasia dari dashboard Render (Settings ->
+Deploy Hook) yang disimpan sebagai secret `RENDER_DEPLOY_HOOK_URL` di GitHub. Bonusnya,
+versi yang gagal test tidak pernah sampai ke situs. `autoDeployTrigger` sekarang `"off"`,
+supaya satu push tidak dideploy dua kali kalau suatu saat repo dihubungkan lewat akun
+GitHub.
 
 ### 5. Kompresi pesan
 
