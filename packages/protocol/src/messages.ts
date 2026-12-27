@@ -3,7 +3,8 @@ import type { RoomSettings } from "./settings";
 import type { Snapshot } from "./snapshot";
 
 // Bentuk pesan antara klien (browser) dan server room, dikirim sebagai JSON lewat
-// WebSocket. Satu pesan = satu objek dengan isian `type`.
+// WebSocket. Satu pesan = satu objek dengan isian `type`. Pesan server dikompres dalam
+// satu aliran per koneksi dan dikirim sebagai frame biner (format kawat di wire.ts).
 //
 //   klien -> server: ClientMessage   (dibaca server dengan parseClientMessage)
 //   server -> klien: ServerMessage   (dibaca klien dengan parseServerMessage)
@@ -60,7 +61,7 @@ import type { Snapshot } from "./snapshot";
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 6;
+export const PROTOCOL_VERSION = 7;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;

@@ -24,6 +24,7 @@ export {
 } from "./names";
 export { parseClientMessage, parseServerMessage } from "./parse";
 export { fromSnapshot, toSnapshot, type Snapshot, type SnapshotMap } from "./snapshot";
+export { splitWireLines, WIRE_DELIMITER, type WireLines } from "./wire";
 export {
   DEFAULT_ROOM_SETTINGS,
   DIFFICULTY_CHOICES,

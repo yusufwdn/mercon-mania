@@ -5,6 +5,7 @@ import { generateRoomCode, normalizeRoomCode, ROOM_CODE_ALPHABET, sanitizeName }
 import { parseClientMessage, parseServerMessage } from "./parse";
 import type { ServerMessage } from "./messages";
 import { fromSnapshot, toSnapshot } from "./snapshot";
+import { splitWireLines } from "./wire";
 
 /** Ronde THR kecil dengan bahaya arena, supaya semua isian rahasia terisi. */
 function sampleState() {
@@ -207,5 +208,19 @@ describe("snapshots", () => {
     expect(parseServerMessage(JSON.stringify({ ...message, ack: undefined }))).toBeNull();
     const broken = { ...message, snapshot: { ...snapshot, map: { ...snapshot.map, tiles: "..." } } };
     expect(parseServerMessage(JSON.stringify(broken))).toBeNull();
+  });
+});
+
+describe("splitWireLines", () => {
+  it("returns whole messages and keeps the unfinished tail", () => {
+    const first = splitWireLines("", '{"a":1}\n{"b"');
+    expect(first).toEqual({ lines: ['{"a":1}'], rest: '{"b"' });
+    const second = splitWireLines(first.rest, ':2}\n');
+    expect(second).toEqual({ lines: ['{"b":2}'], rest: "" });
+  });
+
+  it("handles several messages in one chunk and drops empty lines", () => {
+    expect(splitWireLines("", '{"a":1}\n\n{"b":2}\n{"c"')).toEqual({ lines: ['{"a":1}', '{"b":2}'], rest: '{"c"' });
+    expect(splitWireLines("", "")).toEqual({ lines: [], rest: "" });
   });
 });
