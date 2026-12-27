@@ -46,6 +46,16 @@ export class RoomServer {
     this.dispatch(client, message);
   }
 
+  /**
+   * Memajukan semua room yang sedang bermain. Dipanggil main.ts berkali-kali per detik
+   * dengan waktu sekarang; test memanggilnya dengan waktu buatan.
+   */
+  advance(nowMs: number): void {
+    for (const room of this.rooms.values()) {
+      room.advance(nowMs);
+    }
+  }
+
   /** Koneksi tertutup (tab ditutup, internet putus): keluarkan dari room-nya. */
   handleDisconnect(client: ClientConnection): void {
     this.leaveCurrentRoom(client);
@@ -71,6 +81,17 @@ export class RoomServer {
           return true;
         });
         return;
+      case "startRound": {
+        const room = this.roomOfClient.get(client.id);
+        const error = room === undefined ? "notInRoom" : room.startSeries(client.id);
+        if (error !== null) {
+          this.reject(client, error);
+        }
+        return;
+      }
+      case "input":
+        this.roomOfClient.get(client.id)?.handleInput(client.id, message.move, message.bomb);
+        return;
       case "leaveRoom":
         if (this.leaveCurrentRoom(client)) {
           client.send({ type: "left" });
@@ -86,7 +107,7 @@ export class RoomServer {
       return;
     }
     const code = this.createUnusedCode();
-    const room = new Room(code);
+    const room = new Room(code, this.random);
     this.rooms.set(code, room);
     this.addToRoom(client, room, name, look);
   }
@@ -99,6 +120,10 @@ export class RoomServer {
     const room = code === null ? undefined : this.rooms.get(code);
     if (room === undefined) {
       this.reject(client, "roomNotFound");
+      return;
+    }
+    if (room.isPlaying) {
+      this.reject(client, "roundInProgress");
       return;
     }
     this.addToRoom(client, room, name, look);

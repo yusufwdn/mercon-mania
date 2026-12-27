@@ -13,10 +13,10 @@ function fakeClient(id: number): FakeClient {
   return { id, inbox, send: (message) => inbox.push(message) };
 }
 
-/** Angka acak yang berurutan, jadi kode room bisa ditebak: AAAA, lalu BBBB, dan seterusnya. */
+/** Angka acak yang berurutan, jadi kode room bisa ditebak: AAAAAA, lalu BBBBBB, dan seterusnya. */
 function steppingRandom(): () => number {
   let call = 0;
-  return () => Math.floor(call++ / 4) / 22;
+  return () => Math.floor(call++ / 6) / 30;
 }
 
 function send(server: RoomServer, client: FakeClient, message: object): void {
@@ -52,10 +52,10 @@ describe("RoomServer lobby", () => {
     const friend = fakeClient(2);
 
     create(server, host, "Budi");
-    expect(host.inbox[0]).toEqual({ type: "joined", code: "AAAA", slot: 0 });
+    expect(host.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 0 });
 
-    join(server, friend, " aaaa ", "Sari");
-    expect(friend.inbox[0]).toEqual({ type: "joined", code: "AAAA", slot: 1 });
+    join(server, friend, " aaaaaa ", "Sari");
+    expect(friend.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 1 });
     expect(lastLobby(host).members.map((member) => member.name)).toEqual(["Budi", "Sari"]);
     expect(lastLobby(friend)).toEqual(lastLobby(host));
     expect(lastLobby(host).hostSlot).toBe(0);
@@ -66,7 +66,7 @@ describe("RoomServer lobby", () => {
     const host = fakeClient(1);
     const friend = fakeClient(2);
     create(server, host, "Budi");
-    join(server, friend, "AAAA", "Sari");
+    join(server, friend, "AAAAAA", "Sari");
 
     send(server, friend, { type: "setReady", ready: true });
     expect(lastLobby(host).members[1]?.ready).toBe(true);
@@ -84,8 +84,8 @@ describe("RoomServer lobby", () => {
     const server = new RoomServer(steppingRandom());
     const [a, b, c, d] = [fakeClient(1), fakeClient(2), fakeClient(3), fakeClient(4)];
     create(server, a, "A");
-    join(server, b, "AAAA", "B");
-    join(server, c, "AAAA", "C");
+    join(server, b, "AAAAAA", "B");
+    join(server, c, "AAAAAA", "C");
 
     server.handleDisconnect(a);
     expect(lastLobby(b).hostSlot).toBe(1);
@@ -94,8 +94,8 @@ describe("RoomServer lobby", () => {
     expect(b.inbox.at(-1)).toEqual({ type: "left" });
     expect(lastLobby(c).hostSlot).toBe(2);
 
-    join(server, d, "AAAA", "D");
-    expect(d.inbox[0]).toEqual({ type: "joined", code: "AAAA", slot: 0 });
+    join(server, d, "AAAAAA", "D");
+    expect(d.inbox[0]).toEqual({ type: "joined", code: "AAAAAA", slot: 0 });
     expect(lastLobby(c).members.map((member) => member.slot)).toEqual([0, 2]);
   });
 
@@ -106,7 +106,7 @@ describe("RoomServer lobby", () => {
     expect(server.roomCount).toBe(1);
     server.handleDisconnect(host);
     expect(server.roomCount).toBe(0);
-    join(server, fakeClient(2), "AAAA", "Sari");
+    join(server, fakeClient(2), "AAAAAA", "Sari");
   });
 
   it("refuses a ninth player, unknown codes, old clients, and double joins", () => {
@@ -114,13 +114,13 @@ describe("RoomServer lobby", () => {
     const players = Array.from({ length: 9 }, (_, index) => fakeClient(index + 1));
     create(server, players[0]!, "Host");
     for (const player of players.slice(1)) {
-      join(server, player, "AAAA", "Teman");
+      join(server, player, "AAAAAA", "Teman");
     }
     expect(lastError(players[8]!)).toBe("roomFull");
     expect(lastLobby(players[0]!).members).toHaveLength(8);
 
     const stranger = fakeClient(20);
-    join(server, stranger, "ZZZZ", "Asing");
+    join(server, stranger, "ZZZZZZ", "Asing");
     expect(lastError(stranger)).toBe("roomNotFound");
     send(server, stranger, { type: "createRoom", version: PROTOCOL_VERSION + 1, name: "Lama", look: {} });
     expect(lastError(stranger)).toBe("versionMismatch");

@@ -1,4 +1,5 @@
 import { networkInterfaces } from "node:os";
+import { performance } from "node:perf_hooks";
 import { MAX_CLIENT_MESSAGE_BYTES, type ServerMessage } from "@mercon-mania/protocol";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ClientConnection } from "./Room";
@@ -18,6 +19,8 @@ const DEFAULT_PORT = 8787;
  * memicu "close"; ping berkala membuat server menyadarinya dalam paling lama 2 jeda.
  */
 const HEARTBEAT_MS = 10_000;
+/** Jeda jam ronde. Lebih rapat dari 1 tick (16,7 ms) supaya tick berjalan merata. */
+const ADVANCE_MS = 4;
 
 const port = readPort(process.env["PORT"]);
 const rooms = new RoomServer();
@@ -48,6 +51,11 @@ server.on("listening", () => {
   }
 });
 
+// Jam ronde: semua room dimajukan setiap ADVANCE_MS. RoomMatch menghitung sendiri berapa
+// tick yang harus dijalankan dari waktu yang lewat, jadi timer yang meleset beberapa
+// milidetik (timer Windows kasar, sekitar 15 ms) tidak membuat game melambat.
+const gameClock = setInterval(() => handleSafely(() => rooms.advance(performance.now())), ADVANCE_MS);
+
 const heartbeat = setInterval(() => {
   for (const socket of server.clients) {
     if (!aliveSockets.has(socket)) {
@@ -58,7 +66,10 @@ const heartbeat = setInterval(() => {
     socket.ping();
   }
 }, HEARTBEAT_MS);
-server.on("close", () => clearInterval(heartbeat));
+server.on("close", () => {
+  clearInterval(heartbeat);
+  clearInterval(gameClock);
+});
 
 /** Membungkus WebSocket menjadi ClientConnection. Pesan ke koneksi yang sudah tertutup dibuang. */
 function wrapSocket(socket: WebSocket, id: number): ClientConnection {
