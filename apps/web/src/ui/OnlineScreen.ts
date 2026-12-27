@@ -21,6 +21,7 @@ import { loadName, loadSeat, saveName, saveSeat, writeRoomCodeToUrl } from "../o
 import { LobbyStage, type LobbySlot } from "../render/LobbyStage";
 import { roomSettingsCards } from "./settingsCards";
 import { SettingsForm } from "./SettingsForm";
+import { withKeyHint } from "./keyHint";
 
 /**
  * Bagian layar yang tampil:
@@ -357,7 +358,7 @@ export class OnlineScreen {
     cards.className = "online-entry-cards";
     cards.append(createCard, divider, joinCard);
 
-    section.append(nameRow, cards, createActions(createButton("Kembali (Esc)", () => this.goBack())));
+    section.append(nameRow, cards, createActions(withKeyHint(createButton("Kembali", () => this.goBack()), "Esc")));
     return section;
   }
 

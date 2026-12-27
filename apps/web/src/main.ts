@@ -35,6 +35,7 @@ import { Hud } from "./ui/Hud";
 import { HAZARD_TEXT, playerLabel, roundLabel, THR_INTRO } from "./ui/labels";
 import { OnlineScreen } from "./ui/OnlineScreen";
 import { ResultOverlay } from "./ui/ResultOverlay";
+import { RoundButtons } from "./ui/RoundButtons";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
 
@@ -116,7 +117,13 @@ const online = new OnlineScreen(document.body, netOptions);
 const keyboard = new KeyboardInput(window);
 const touch = new TouchInput(document.body, window);
 const input = new LocalInput(keyboard, touch);
-const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
+// Tombol Menu, Kamera, Peta baru, dan Suara untuk layar sentuh. Dibuat sebelum AudioDirector,
+// karena AudioDirector langsung memanggil callback mute dengan keadaan awal.
+const roundButtons = new RoundButtons(document.body);
+const audio = new AudioDirector(window, (muted) => {
+  hud.setMuted(muted);
+  roundButtons.setMuted(muted);
+});
 const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, input, online, net: netOptions });
 
 const seedFromUrl = readSeedFromUrl();
@@ -138,7 +145,7 @@ if (roomFromUrl !== null) {
 view.resize();
 view.start((timeMs) => {
   handleScreenRequests();
-  touch.setRoundActive(mode === "playing" || mode === "onlinePlaying");
+  updateTouchLayers();
   if (handleOnlineFrame(timeMs)) {
     return;
   }
@@ -164,9 +171,7 @@ window.addEventListener("resize", () => view.resize());
 window.addEventListener("keydown", (event) => {
   // V = ganti kamera (miring / dari atas), di ronde lokal maupun online.
   if ((mode === "playing" || mode === "onlinePlaying") && event.code === "KeyV" && !event.repeat) {
-    const next = nextCameraMode(view.currentCameraMode);
-    view.setCameraMode(next);
-    saveCameraMode(next);
+    toggleCamera();
     return;
   }
   if (mode === "onlinePlaying" && event.code === "Escape") {
@@ -182,6 +187,46 @@ window.addEventListener("keydown", (event) => {
     menuRequested = true;
   }
 });
+
+/** Mengganti mode kamera (miring / dari atas) dan menyimpannya. Dari tombol V atau tombol Kamera. */
+function toggleCamera(): void {
+  const next = nextCameraMode(view.currentCameraMode);
+  view.setCameraMode(next);
+  saveCameraMode(next);
+}
+
+/**
+ * Mengatur lapisan layar sentuh setiap frame:
+ * - joystick dan tombol DOR hanya selama ronde yang bisa dimainkan, dan disembunyikan saat
+ *   layar hasil tampil supaya ketukan "lanjut" tidak tertangkap joystick;
+ * - tombol ronde (Menu, Kamera, ...) selama ronde di mode sentuh, termasuk di layar hasil.
+ * Kedua kelas hanya menyentuh DOM kalau nilainya berubah.
+ */
+function updateTouchLayers(): void {
+  const inRound = mode === "playing" || mode === "onlinePlaying";
+  touch.setRoundActive(inRound && !overlay.isVisible);
+  roundButtons.setOnline(mode === "onlinePlaying");
+  roundButtons.setVisible(inRound && touch.isTouchMode);
+}
+
+/**
+ * Mengerjakan aksi tombol ronde layar sentuh dengan jalur yang sama seperti tombol
+ * keyboardnya: Menu = Esc, Kamera = V, Peta baru = R, Suara = M.
+ */
+function handleRoundButtons(): void {
+  const action = roundButtons.takeAction();
+  if (action === "camera") {
+    toggleCamera();
+  } else if (action === "mute") {
+    audio.toggleMute();
+  } else if (action === "newMap" && mode === "playing") {
+    newMapRequested = true;
+  } else if (action === "menu" && mode === "playing") {
+    menuRequested = true;
+  } else if (action === "menu" && mode === "onlinePlaying") {
+    leaveOnlineRequested = true;
+  }
+}
 
 /** Mengambil elemen berdasarkan id, melempar Error kalau tidak ada di index.html. */
 function requireElement(id: string): HTMLElement {
@@ -199,6 +244,7 @@ function requireElement(id: string): HTMLElement {
  * yang dipakai memilih menu.
  */
 function handleScreenRequests(): void {
+  handleRoundButtons();
   const titleRequest = title.takeRequest();
   if (titleRequest === "play") {
     series = null;
@@ -327,7 +373,7 @@ function showTitle(): void {
   banner.hide();
   overlay.hide();
   clearSeedFromUrl();
-  title.show(`${describeSettings(settings)}  |  M = suara`);
+  title.show(describeSettings(settings), "  |  M = suara");
 }
 
 /** Membuka layar Main online. `roomCode` dari link undangan, null kalau dibuka dari layar judul. */
@@ -426,10 +472,9 @@ function trackRoundEnd(events: readonly GameEvent[], timeMs: number): void {
 function showResultWhenReady(state: GameState, timeMs: number): void {
   const delayPassed = roundEndedAtMs !== null && timeMs - roundEndedAtMs >= RESULT_DELAY_MS;
   if (delayPassed && !overlay.isVisible && state.result !== null && series !== null) {
-    const nextHint =
-      seriesChampion(series) === null
-        ? `Spasi atau Enter: ${roundLabel(series).toLowerCase()}  |  Esc: menu`
-        : "Spasi atau Enter: main lagi dari awal  |  Esc: menu";
+    const next = seriesChampion(series) === null ? roundLabel(series).toLowerCase() : "main lagi dari awal";
+    // Di layar sentuh, layar hasil diketuk untuk lanjut dan Menu ada di tombol kiri atas.
+    const nextHint = touch.isTouchMode ? `Ketuk layar: ${next}` : `Spasi atau Enter: ${next}  |  Esc: menu`;
     overlay.show(state.result, series, (playerId) => playerLabel(playerId, matchHumans), nextHint);
   }
 }

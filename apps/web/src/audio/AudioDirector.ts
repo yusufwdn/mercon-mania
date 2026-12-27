@@ -42,10 +42,18 @@ export class AudioDirector {
     }
   }
 
+  /**
+   * Menyalakan atau mematikan suara. Dipanggil dari tombol M (handleKeyDown) dan dari tombol
+   * Suara di layar sentuh (main.ts lewat RoundButtons).
+   */
+  toggleMute(): void {
+    this.onMuteChange(this.engine.toggleMute());
+  }
+
   private handleKeyDown(event: KeyboardEvent): void {
     this.unlock();
     if (event.code === "KeyM" && !event.repeat && !isTypingInField(event)) {
-      this.onMuteChange(this.engine.toggleMute());
+      this.toggleMute();
     }
   }
 

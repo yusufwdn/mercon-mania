@@ -124,6 +124,8 @@ export class CharacterPreview {
   /** Geser mouse (atau jari) di atas canvas untuk memutar karakter. */
   private wireDrag(): void {
     const canvas = this.renderer.domElement;
+    // Di layar sentuh, geser mendatar memutar karakter; geser tegak tetap menggulir panel.
+    canvas.style.touchAction = "pan-y";
     canvas.addEventListener("pointerdown", (event) => {
       this.dragStartX = event.clientX;
       canvas.setPointerCapture(event.pointerId);

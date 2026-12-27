@@ -2,6 +2,7 @@ import { DEFAULT_SETTINGS, withValidHumanCount, type RoundSettings } from "../se
 import { saveSettings } from "../settings/settingsStorage";
 import { localSettingsCards } from "./settingsCards";
 import { SettingsForm } from "./SettingsForm";
+import { withKeyHint } from "./keyHint";
 
 /**
  * Layar Atur ronde: form pengaturan berbentuk kartu (Arena, Pemain, Ronde, Twist) dari
@@ -29,9 +30,12 @@ export class SettingsScreen {
     this.form = new SettingsForm<RoundSettings>((next) => this.change(next), false);
     const actions = document.createElement("div");
     actions.className = "menu-actions";
-    const done = createButton("Selesai (Esc)", () => {
-      this.backRequested = true;
-    });
+    const done = withKeyHint(
+      createButton("Selesai", () => {
+        this.backRequested = true;
+      }),
+      "Esc",
+    );
     done.classList.add("primary");
     actions.append(createButton("Kembali ke bawaan", () => this.change({ ...DEFAULT_SETTINGS })), done);
     const box = document.createElement("div");
