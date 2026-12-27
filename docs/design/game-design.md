@@ -75,6 +75,9 @@ ronde berjalan mengulang ronde itu dengan peta baru tanpa mengubah skor.
 - Seluruh peta selalu terlihat di layar. Kamera perspektif tetap (tidak mengikuti
   pemain), menghadap dari sisi selatan dengan sudut 65 derajat dari bidang datar.
   Jarak kamera menyesuaikan ukuran jendela supaya peta selalu muat.
+- Tombol V selama ronde mengganti kamera ke tampilan tepat dari atas (90 derajat) dan
+  kembali lagi. Kamera hanya miring maju-mundur, tidak pernah berputar, jadi arah tombol
+  tetap sama dengan arah layar. Pilihannya disimpan di browser.
 - Di dunia 3D, 1 petak = 1 unit. Tinggi acuan: tembok pinggir 0,8, tiang 0,6, kardus
   0,6, karakter sekitar 1,3. Blok sengaja lebih rendah dari karakter supaya pemain di
   balik blok tetap terlihat.

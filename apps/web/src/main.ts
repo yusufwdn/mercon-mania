@@ -16,6 +16,7 @@ import { randomLook } from "./character/look";
 import { loadLook } from "./character/lookStorage";
 import { KeyboardInput } from "./input/KeyboardInput";
 import { MatchRunner } from "./match/MatchRunner";
+import { loadCameraMode, nextCameraMode, saveCameraMode } from "./render/cameraMode";
 import { GameView, type PlayerAppearance } from "./render/GameView";
 import { loadTextureLibrary } from "./render/textureLibrary";
 import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
@@ -99,6 +100,7 @@ await loadTextureLibrary();
 /** Pengaturan ronde: tersimpan di browser, ditimpa URL kalau ada (?players=, ?time=, dll). */
 let settings = applyUrlOverrides(loadSettings(), window.location.search);
 const view = new GameView(requireElement("game"));
+view.setCameraMode(loadCameraMode(), true);
 const hud = new Hud(requireElement("hud"), requireElement("help"));
 const banner = new Banner(document.body);
 const overlay = new ResultOverlay(document.body);
@@ -155,6 +157,13 @@ view.start((timeMs) => {
 
 window.addEventListener("resize", () => view.resize());
 window.addEventListener("keydown", (event) => {
+  // V = ganti kamera (miring / dari atas), di ronde lokal maupun online.
+  if ((mode === "playing" || mode === "onlinePlaying") && event.code === "KeyV" && !event.repeat) {
+    const next = nextCameraMode(view.currentCameraMode);
+    view.setCameraMode(next);
+    saveCameraMode(next);
+    return;
+  }
   if (mode === "onlinePlaying" && event.code === "Escape") {
     leaveOnlineRequested = true;
     return;

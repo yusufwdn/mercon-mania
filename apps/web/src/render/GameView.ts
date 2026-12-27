@@ -45,7 +45,8 @@ import {
 } from "./effects";
 import { COLORS, PLAYER_COLORS } from "./palette";
 import { disposeObjectTree } from "./dispose";
-import { buildPlayerMarker } from "./playerMarker";
+import { buildPlayerMarker, setMarkerCameraBlend } from "./playerMarker";
+import { advanceCameraBlend, cameraAngleDeg, cameraBlendTarget, type CameraMode } from "./cameraMode";
 import { buildSurroundings, type Surroundings } from "./surroundings/buildSurroundings";
 import { SpectatorCrowd } from "./surroundings/SpectatorCrowd";
 import { planSurroundings, streetRect } from "./surroundings/surroundingsPlan";
@@ -72,8 +73,6 @@ export interface PlayerAppearance {
   label: string;
 }
 
-/** Sudut kamera dari bidang datar, dalam derajat. 90 = tepat dari atas. */
-const CAMERA_ANGLE_DEG = 65;
 const FIELD_OF_VIEW_DEG = 35;
 
 /** Berapa lama karakter gosong tetap terlihat sebelum menghilang dari arena. */
@@ -126,7 +125,8 @@ const FACING_ROTATION: Record<Direction, number> = {
  * - Dari event (sekali jalan): kardus yang hancur dihapus saat event crateDestroyed datang.
  *
  * Kamera tetap (tidak mengikuti pemain) dan selalu memuat seluruh peta, sesuai
- * docs/design/game-design.md Bagian 4.1.
+ * docs/design/game-design.md Bagian 4.1. Sudutnya mengikuti mode kamera (cameraMode.ts):
+ * miring atau dari atas, diganti pemain lewat setCameraMode().
  */
 export class GameView {
   private readonly container: HTMLElement;
@@ -178,6 +178,9 @@ export class GameView {
 
   private mapWidth = 1;
   private mapHeight = 1;
+  /** Mode kamera pilihan pemain, dan campuran sudut sekarang (0 = miring, 1 = atas). */
+  private cameraMode: CameraMode = "tilted";
+  private cameraBlend = 0;
 
   constructor(container: HTMLElement) {
     this.container = container;
@@ -196,6 +199,29 @@ export class GameView {
     this.scene.add(this.effectsRoot);
 
     this.camera = new PerspectiveCamera(FIELD_OF_VIEW_DEG, 1, 0.1, 200);
+    // Arah "atas" kamera dibuat -z (ke arah utara peta), bukan +y bawaan Three.js.
+    // lookAt() menyusun orientasi kamera dari arah pandang dan arah atas ini. Dari posisi
+    // tepat di atas peta, arah pandang (lurus ke bawah) sejajar dengan +y, jadi +y tidak
+    // bisa dipakai sebagai patokan dan gambar jadi rusak. Untuk sudut miring, -z memberi
+    // hasil yang sama persis dengan +y, jadi kamera miring tidak berubah.
+    this.camera.up.set(0, 0, -1);
+  }
+
+  /** Mode kamera yang sedang dipilih. Dipakai main.ts untuk tombol V. */
+  get currentCameraMode(): CameraMode {
+    return this.cameraMode;
+  }
+
+  /**
+   * Mengganti mode kamera. Dipanggil main.ts saat halaman dibuka (instant: langsung,
+   * tanpa animasi) dan saat tombol V ditekan (berpindah halus di draw()).
+   */
+  setCameraMode(mode: CameraMode, instant = false): void {
+    this.cameraMode = mode;
+    if (instant) {
+      this.cameraBlend = cameraBlendTarget(mode);
+      this.fitCamera();
+    }
   }
 
   /**
@@ -246,6 +272,20 @@ export class GameView {
   }
 
   /**
+   * Menggeser sudut kamera menuju mode pilihan (lihat cameraMode.ts). Dipanggil di awal
+   * draw() dengan waktu sejak frame sebelumnya. Tidak berbuat apa-apa kalau kamera sudah
+   * di sudut tujuan, jadi tidak ada hitungan tambahan di frame biasa.
+   */
+  private moveCameraTowardMode(elapsedMs: number): void {
+    const target = cameraBlendTarget(this.cameraMode);
+    if (this.cameraBlend === target) {
+      return;
+    }
+    this.cameraBlend = advanceCameraBlend(this.cameraBlend, target, elapsedMs);
+    this.fitCamera();
+  }
+
+  /**
    * Menerapkan event sekali jalan dari logic. Dipanggil dari main.ts setiap frame,
    * sebelum draw(), dengan event dari MatchRunner.drainEvents().
    */
@@ -277,6 +317,7 @@ export class GameView {
     timeMs: number,
     predicted: PredictedPlayer | null = null,
   ): void {
+    this.moveCameraTowardMode(timeMs - this.lastFrameMs);
     this.lastFrameMs = timeMs;
     this.surroundings?.animate(timeMs);
     this.crowd?.animate(timeMs);
@@ -653,13 +694,13 @@ export class GameView {
   }
 
   /**
-   * Menempatkan kamera pada sudut CAMERA_ANGLE_DEG dan jarak yang membuat seluruh peta
-   * masuk layar. Jarak dihitung dua kali, untuk lebar peta dan untuk kedalaman peta,
+   * Menempatkan kamera pada sudut dari mode kamera (cameraAngleDeg) dan jarak yang membuat
+   * seluruh peta masuk layar, lalu menyesuaikan label pemain dengan sudut itu. Jarak dihitung dua kali, untuk lebar peta dan untuk kedalaman peta,
    * lalu diambil yang terjauh. Contoh: layar sempit (rasio kecil) membuat jarak untuk
    * lebar lebih besar, jadi kamera mundur.
    */
   private fitCamera(): void {
-    const angle = (CAMERA_ANGLE_DEG * Math.PI) / 180;
+    const angle = (cameraAngleDeg(this.cameraBlend) * Math.PI) / 180;
     const halfFov = (FIELD_OF_VIEW_DEG * Math.PI) / 360;
     const halfWidth = this.mapWidth / 2 + 0.5;
     const halfDepth = this.mapHeight / 2 + 0.5;
@@ -670,6 +711,9 @@ export class GameView {
 
     this.camera.position.set(0, Math.sin(angle) * distance, Math.cos(angle) * distance);
     this.camera.lookAt(0, 0, 0);
+    for (const marker of this.markers) {
+      setMarkerCameraBlend(marker, this.cameraBlend);
+    }
   }
 }
 

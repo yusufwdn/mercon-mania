@@ -17,6 +17,14 @@ const LABEL_WORLD_HEIGHT = 0.34;
 /** Ukuran huruf di canvas label. Canvas lebih besar dari tampilan supaya teks tetap tajam. */
 const LABEL_FONT_PX = 48;
 const LABEL_PADDING_PX = 18;
+/**
+ * Geser label ke arah -z (ke atas layar) saat kamera tepat dari atas. Dari atas, label
+ * yang lurus di atas kepala menutupi wajah karakter, jadi label dipindah ke depan
+ * kepalanya. Di kamera miring geserannya 0, karena label sudah terlihat di atas kepala.
+ */
+const LABEL_TOP_VIEW_SHIFT = 0.75;
+/** Nama objek label di dalam Group penanda, dipakai setMarkerCameraBlend(). */
+const LABEL_OBJECT_NAME = "marker-label";
 
 /**
  * Penanda pemain: cincin berwarna slot di lantai, dan label teks di atas kepala.
@@ -43,9 +51,22 @@ export function buildPlayerMarker(slotColor: number, label: string): Group {
   marker.add(ring);
 
   const sprite = buildLabelSprite(slotColor, label);
+  sprite.name = LABEL_OBJECT_NAME;
   sprite.position.y = LABEL_HEIGHT;
   marker.add(sprite);
   return marker;
+}
+
+/**
+ * Menyesuaikan posisi label dengan mode kamera. Dipanggil GameView setiap kali nilai
+ * campuran kamera berubah (cameraMode.ts): 0 = kamera miring, 1 = kamera dari atas.
+ * Contoh: campuran 0,5 -> label digeser 0,375 ke arah -z.
+ */
+export function setMarkerCameraBlend(marker: Group, blend: number): void {
+  const label = marker.getObjectByName(LABEL_OBJECT_NAME);
+  if (label !== undefined) {
+    label.position.z = -LABEL_TOP_VIEW_SHIFT * blend;
+  }
 }
 
 /**
