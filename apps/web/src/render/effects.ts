@@ -187,7 +187,7 @@ export function buildFlame(): Mesh {
 
 // ---------------------------------------------------------------------------------------
 // Power-up. Placeholder dari bentuk dasar sampai ikon dari Google Flow masuk (v0.2).
-// Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh walau ikonnya kecil:
+// Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh:
 // oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran, hijau = Sandal Jepit.
 
 /** Warna alas setiap power-up. Dipakai juga layar Cara main supaya warnanya sama. */
@@ -198,7 +198,19 @@ export const POWER_UP_COLORS: Readonly<Record<PowerUpKind, number>> = {
   kick: 0x52b788,
 };
 
-const powerUpBaseGeometry = new CylinderGeometry(0.36, 0.36, 0.05, 24);
+/**
+ * Ukuran power-up. Ikon dibuat dari bentuk dasar berukuran kecil di bawah, lalu seluruhnya
+ * diperbesar POWER_UP_ICON_SCALE kali supaya terbaca di layar HP dan dari kamera atas.
+ * Contoh: sepatu 0,32 petak x 1,7 = sekitar 0,54 petak. Alas 0,88 petak hampir memenuhi
+ * petaknya tanpa menyentuh tembok di sebelahnya.
+ */
+const POWER_UP_ICON_SCALE = 1.7;
+const POWER_UP_BASE_RADIUS = 0.44;
+/** Tinggi tengah ikon di atas lantai dan jarak naik turunnya, dipakai GameView dan layar Cara main. */
+export const POWER_UP_ICON_HEIGHT = 0.55;
+export const POWER_UP_ICON_BOB = 0.06;
+
+const powerUpBaseGeometry = new CylinderGeometry(POWER_UP_BASE_RADIUS, POWER_UP_BASE_RADIUS, 0.05, 24);
 const sackGeometry = new SphereGeometry(0.15, 12, 10);
 const sackTieGeometry = new ConeGeometry(0.06, 0.1, 8);
 const smallFlameGeometry = new ConeGeometry(0.06, 0.14, 8);
@@ -248,7 +260,8 @@ export function buildPowerUp(kind: PowerUpKind): PowerUpModel {
   group.add(base);
 
   const icon = buildPowerUpIcon(kind);
-  icon.position.y = 0.4;
+  icon.scale.setScalar(POWER_UP_ICON_SCALE);
+  icon.position.y = POWER_UP_ICON_HEIGHT;
   icon.traverse((part) => {
     part.castShadow = true;
   });

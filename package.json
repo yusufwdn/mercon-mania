@@ -5,6 +5,7 @@
   "packageManager": "pnpm@11.5.2",
   "scripts": {
     "dev": "pnpm --filter @mercon-mania/web dev",
+    "dev:lan": "pnpm --filter @mercon-mania/web dev:lan",
     "dev:server": "pnpm --filter @mercon-mania/server dev",
     "build": "pnpm --filter @mercon-mania/web build",
     "start": "pnpm build && pnpm --filter @mercon-mania/server start",

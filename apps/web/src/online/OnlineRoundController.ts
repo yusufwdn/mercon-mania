@@ -8,7 +8,7 @@ import {
 } from "@mercon-mania/game";
 import type { AudioDirector } from "../audio/AudioDirector";
 import { parseLook, randomLook } from "../character/look";
-import type { KeyboardInput } from "../input/KeyboardInput";
+import type { LocalInput } from "../input/LocalInput";
 import type { NetOptions } from "../net/netOptions";
 import type { GameView, PlayerAppearance, PredictedPlayer } from "../render/GameView";
 import type { Banner } from "../ui/Banner";
@@ -35,7 +35,7 @@ export interface OnlineRoundDeps {
   banner: Banner;
   overlay: ResultOverlay;
   audio: AudioDirector;
-  keyboard: KeyboardInput;
+  input: LocalInput;
   online: OnlineScreen;
   net: NetOptions;
 }
@@ -48,7 +48,7 @@ interface DrawFrame {
 
 /**
  * Menjalankan tampilan ronde online di klien: membaca pesan ronde dari OnlineScreen,
- * menggambar state dari server lewat OnlineMatch, mengirim input keyboard, dan
+ * menggambar state dari server lewat OnlineMatch, mengirim input (keyboard dan layar sentuh), dan
  * menampilkan HUD, banner, suara, dan layar hasil.
  *
  * Input dikirim satu per tick lokal (60 per detik, dihitung TickPacer), bernomor urut.
@@ -183,13 +183,13 @@ export class OnlineRoundController {
   }
 
   private startRound(match: OnlineMatch, timeMs: number): void {
-    const { view, hud, banner, overlay, keyboard } = this.deps;
+    const { view, hud, banner, overlay, input } = this.deps;
     this.match = match;
     this.predictor = new Predictor(match.you, match.latestState);
     this.roundEndedAtMs = null;
     this.roundOverAtMs = null;
     this.pacer.reset();
-    keyboard.clearPresses();
+    input.clearPresses();
     this.debugPanel?.setVisible(true);
     overlay.hide();
 
@@ -222,12 +222,12 @@ export class OnlineRoundController {
   }
 
   /**
-   * Satu tick lokal: baca keyboard, kirim input bernomor ke server, dan gerakkan karakter
+   * Satu tick lokal: baca input, kirim input bernomor ke server, dan gerakkan karakter
    * sendiri lewat prediksi. Setelah ronde selesai tidak ada yang dikirim, karena server
    * tidak lagi menggerakkan pemain.
    */
   private runLocalTick(match: OnlineMatch, timeMs: number): void {
-    const input = combineKeyboardInputs(this.deps.keyboard.getInputs());
+    const input = combineKeyboardInputs(this.deps.input.getInputs());
     const world = match.latestState;
     if (world.phase === "ended") {
       return;
