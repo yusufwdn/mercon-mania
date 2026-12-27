@@ -21,6 +21,7 @@ import { loadLook, saveLook } from "../character/lookStorage";
 import { CharacterPreview } from "../render/CharacterPreview";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
 import { createRandomSeed } from "../seed";
+import { withKeyHint } from "./keyHint";
 
 /**
  * Layar kustomisasi: preview 3D karakter di kiri, pilihan per slot di kanan.
@@ -67,9 +68,12 @@ export class CustomizeScreen {
     actions.className = "customize-actions";
     actions.append(
       createButton("Acak", () => this.randomize()),
-      createButton("Selesai (Esc)", () => {
-        this.backRequested = true;
-      }),
+      withKeyHint(
+        createButton("Selesai", () => {
+          this.backRequested = true;
+        }),
+        "Esc",
+      ),
     );
     const sidePanel = document.createElement("div");
     sidePanel.className = "customize-side";

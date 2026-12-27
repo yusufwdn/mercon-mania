@@ -13,6 +13,7 @@ import { GuideStage } from "../render/guide/GuideStage";
 import type { GuideSceneId } from "../render/guide/guideScenes";
 import { colorToCss } from "../render/palette";
 import { formatDuration, type RoundSettings } from "../settings/roundSettings";
+import { withKeyHint } from "./keyHint";
 
 /** Nama dan efek setiap power-up untuk layar ini. Record memaksa jenis baru ikut diisi. */
 const POWER_UP_GUIDE: Readonly<Record<PowerUpKind, { name: string; effect: string }>> = {
@@ -97,9 +98,12 @@ export class GuideScreen {
     this.nextButton = createButton("Berikutnya >", () => this.goTo(this.pageIndex + 1));
     this.counter = document.createElement("span");
     this.counter.className = "guide-counter";
-    const back = createButton("Kembali (Esc)", () => {
-      this.backRequested = true;
-    });
+    const back = withKeyHint(
+      createButton("Kembali", () => {
+        this.backRequested = true;
+      }),
+      "Esc",
+    );
     const spacer = document.createElement("span");
     spacer.className = "spacer";
     const actions = document.createElement("div");
@@ -242,11 +246,16 @@ function buildPages(settings: RoundSettings): GuidePage[] {
         keyList([
           ["P1", "W A S D untuk jalan, Spasi untuk menaruh mercon"],
           ["P2", "panah untuk jalan, Enter untuk menaruh mercon"],
+          ["V", "ganti kamera: miring atau tepat dari atas"],
           ["R", "ulang ronde ini dengan peta baru (skor tidak berubah)"],
           ["Esc", "kembali ke menu"],
           ["M", "suara nyala atau mati"],
         ]),
         paragraph("Main online: W A S D atau panah untuk jalan, Spasi atau Enter untuk mercon, Esc untuk keluar room."),
+        paragraph(
+          "Layar sentuh (HP): geser jempol di separuh kiri layar untuk jalan, ketuk DOR untuk menaruh mercon. " +
+            "Tombol Menu, Kamera, Peta baru, dan Suara ada di kiri atas; Menu diketuk dua kali supaya tidak kesenggol.",
+        ),
       ],
     },
     {

@@ -1,3 +1,6 @@
+import { canGoFullscreen, enterFullscreen, isFullscreen } from "./fullscreen";
+import { withKeyHint } from "./keyHint";
+
 /** Permintaan dari layar judul, dikerjakan main.ts di awal frame berikutnya. */
 export type TitleRequest = "play" | "online" | "settings" | "guide" | "customize";
 
@@ -13,11 +16,14 @@ export type TitleRequest = "play" | "online" | "settings" | "guide" | "customize
  *
  * Tombol: Enter atau Spasi = Main, O = Main online, S = Atur ronde, H = Cara main,
  * C = Ganti baju.
- * Bisa juga diklik.
+ * Bisa juga diklik atau diketuk. Di mode sentuh, petunjuk tombol keyboard disembunyikan
+ * (kelas key-hint) dan muncul tombol Layar penuh kalau browsernya mendukung (fullscreen.ts).
  */
 export class TitleScreen {
   private readonly root: HTMLElement;
   private readonly info: HTMLElement;
+  private readonly infoKeys: HTMLElement;
+  private readonly fullscreenButton: HTMLButtonElement;
   private visible = false;
   private request: TitleRequest | null = null;
 
@@ -44,7 +50,22 @@ export class TitleScreen {
 
     this.info = document.createElement("p");
     this.info.className = "title-info";
-    this.root.append(heading, tagline, buttons, this.info);
+    this.infoKeys = document.createElement("span");
+    this.infoKeys.className = "key-hint";
+
+    // Layar penuh hanya untuk mode sentuh (CSS .touch-only) dan hanya kalau didukung.
+    // enterFullscreen() dipanggil langsung di listener: browser menolaknya di luar ketukan.
+    this.fullscreenButton = document.createElement("button");
+    this.fullscreenButton.type = "button";
+    this.fullscreenButton.className = "title-fullscreen touch-only";
+    this.fullscreenButton.textContent = "Layar penuh";
+    this.fullscreenButton.hidden = !canGoFullscreen();
+    this.fullscreenButton.addEventListener("click", () => void enterFullscreen());
+    document.addEventListener("fullscreenchange", () => {
+      this.fullscreenButton.hidden = !canGoFullscreen() || isFullscreen();
+    });
+
+    this.root.append(heading, tagline, buttons, this.info, this.fullscreenButton);
     parent.append(this.root);
 
     window.addEventListener("keydown", (event) => this.handleKeyDown(event));
@@ -54,9 +75,15 @@ export class TitleScreen {
     return this.visible;
   }
 
-  /** Menampilkan layar judul dengan ringkasan pengaturan, misalnya "1 pemain lawan 7 bot normal". */
-  show(infoText: string): void {
+  /**
+   * Menampilkan layar judul dengan ringkasan pengaturan, misalnya "1 pemain lawan 7 bot
+   * normal", dan petunjuk tombol keyboard di belakangnya (misalnya "M = suara") yang
+   * disembunyikan di mode sentuh.
+   */
+  show(infoText: string, keyText: string): void {
     this.info.textContent = infoText;
+    this.infoKeys.textContent = keyText;
+    this.info.append(this.infoKeys);
     this.root.hidden = false;
     this.visible = true;
     this.request = null;
@@ -79,9 +106,7 @@ export class TitleScreen {
     const button = document.createElement("button");
     button.type = "button";
     button.textContent = text;
-    const hint = document.createElement("span");
-    hint.textContent = keyHint;
-    button.append(hint);
+    withKeyHint(button, keyHint);
     button.addEventListener("click", () => {
       if (this.visible) {
         this.request = request;

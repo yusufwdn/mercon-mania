@@ -1,0 +1,258 @@
+/*
+ * Penyesuaian untuk HP dan tablet (v0.6):
+ * 1. Mode sentuh (body.touch-mode, diatur TouchInput.ts): petunjuk tombol keyboard
+ *    disembunyikan, tombol khusus sentuh ditampilkan.
+ * 2. Tombol ronde di kiri atas (RoundButtons.ts).
+ * 3. Layar "Putar HP" saat HP dipegang tegak.
+ * 4. Tata letak ringkas untuk layar pendek (HP landscape tingginya sekitar 360-430 px),
+ *    berlaku juga di laptop dengan jendela pendek.
+ */
+
+/* 1. Mode sentuh */
+.key-hint {
+  margin-left: 10px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.touch-only {
+  display: none;
+}
+
+body.touch-mode .key-hint,
+body.touch-mode #help {
+  display: none;
+}
+
+body.touch-mode .touch-only:not([hidden]) {
+  display: inline-block;
+}
+
+.title-fullscreen {
+  margin-top: 14px;
+}
+
+/* 2. Tombol ronde. Di atas layar hasil supaya Menu tetap bisa diketuk di sana. */
+.round-buttons {
+  position: fixed;
+  top: 52px;
+  left: calc(10px + env(safe-area-inset-left));
+  z-index: 40;
+  display: flex;
+  gap: 6px;
+}
+
+.round-buttons[hidden],
+.round-buttons button[hidden] {
+  display: none;
+}
+
+.round-buttons button {
+  padding: 6px 10px;
+  font-size: 13px;
+  border-radius: 8px;
+  background: rgba(42, 28, 48, 0.85);
+  touch-action: manipulation;
+}
+
+.round-buttons button.confirming {
+  border-color: var(--warn);
+  color: var(--warn);
+}
+
+/* 3. Layar "Putar HP": hanya di perangkat berlayar sentuh yang dipegang tegak. */
+#rotate-hint {
+  display: none;
+}
+
+@media (orientation: portrait) and (pointer: coarse) {
+  #rotate-hint {
+    position: fixed;
+    inset: 0;
+    z-index: 100;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+    padding: 24px;
+    background: var(--bg);
+    color: var(--text);
+    text-align: center;
+    font-size: 16px;
+  }
+
+  #rotate-hint b {
+    font-family: var(--font-display);
+    font-weight: normal;
+    font-size: 28px;
+    color: var(--gold);
+  }
+}
+
+/* 4. Layar pendek */
+@media (max-height: 520px) {
+  /* HUD atas lebih tipis */
+  #hud {
+    padding: 5px 10px;
+    font-size: 12px;
+  }
+
+  #hud b {
+    font-size: 14px;
+  }
+
+  .hud-title {
+    min-width: 0;
+    gap: 10px;
+  }
+
+  .hud-timer {
+    min-width: 64px;
+    font-size: 18px;
+  }
+
+  .round-buttons {
+    top: 38px;
+  }
+
+  /* List pemain lebih rapat dan berhenti di atas tombol DOR. */
+  #player-list {
+    top: 40px;
+    right: calc(8px + env(safe-area-inset-right));
+    min-width: 0;
+    gap: 2px;
+    padding: 5px;
+    font-size: 12px;
+  }
+
+  .player-row {
+    padding: 1px 6px;
+  }
+
+  .player-row-detail {
+    font-size: 11px;
+  }
+
+  #banner {
+    top: 48px;
+    padding: 8px 20px;
+  }
+
+  .banner-title {
+    font-size: 22px;
+  }
+
+  .banner-subtitle {
+    font-size: 13px;
+  }
+
+  /* Layar judul */
+  #title h1 {
+    font-size: clamp(32px, 6vw, 56px);
+  }
+
+  .title-tagline {
+    margin: 6px 0 16px;
+    font-size: 14px;
+  }
+
+  .title-buttons {
+    gap: 10px;
+  }
+
+  .title-buttons button {
+    font-size: 16px;
+    padding: 10px 18px;
+  }
+
+  .title-info {
+    margin-top: 14px;
+    font-size: 12px;
+  }
+
+  /* Layar menu: bingkai lebih tipis, tombol aksi menempel di bawah saat isinya digulir. */
+  .menu-box {
+    max-height: calc(100% - 16px);
+    padding: 12px 18px 0;
+  }
+
+  .menu-box h2 {
+    margin-bottom: 8px;
+    font-size: 20px;
+  }
+
+  .menu-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: 10px;
+    padding: 8px 0 12px;
+    background: var(--panel);
+  }
+
+  /* Layar Ganti baju: panel pilihan lebih sempit, tombol Acak dan Selesai menempel di bawah. */
+  #customize {
+    gap: 12px;
+    padding: 10px calc(16px + env(safe-area-inset-right)) 0 calc(16px + env(safe-area-inset-left));
+  }
+
+  .customize-side {
+    width: min(590px, 64%);
+  }
+
+  .customize-side h2 {
+    margin-bottom: 6px;
+    font-size: 20px;
+  }
+
+  .customize-row {
+    padding: 4px 0;
+  }
+
+  .customize-label {
+    width: 110px;
+    font-size: 13px;
+  }
+
+  .customize-value {
+    min-width: 120px;
+    font-size: 14px;
+  }
+
+  .customize-actions {
+    position: sticky;
+    bottom: 0;
+    margin-top: 8px;
+    padding: 8px 0 10px;
+    background: rgb(27, 18, 32);
+  }
+
+  .customize-hint {
+    margin-bottom: 8px;
+  }
+
+  /* Layar hasil */
+  #result h1 {
+    margin-bottom: 6px;
+    font-size: 32px;
+  }
+
+  #result p {
+    font-size: 14px;
+  }
+
+  .result-standings {
+    gap: 3px;
+    margin: 6px 0 10px;
+    padding: 8px 14px;
+  }
+}
+
+/* Di layar sentuh yang pendek, list pemain tidak boleh menutupi tombol DOR di kanan bawah. */
+@media (max-height: 520px) {
+  body.touch-mode #player-list {
+    max-height: calc(100% - 190px);
+    overflow: hidden;
+  }
+}
