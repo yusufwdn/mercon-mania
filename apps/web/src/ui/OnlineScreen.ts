@@ -229,6 +229,11 @@ export class OnlineScreen {
     this.connection?.send({ type: "input", seq, move: input.move, bomb: input.bomb });
   }
 
+  /** Ping ke server untuk HUD, null kalau belum terhubung atau belum ada pong. */
+  get pingMs(): number | null {
+    return this.connection?.pingMs ?? null;
+  }
+
   /** Pesan ronde yang tiba sejak panggilan terakhir, urut kedatangan, lalu dikosongkan. */
   takeGameMessages(): GameMessage[] {
     const messages = this.gameMessages;

@@ -1,5 +1,6 @@
 import { parseServerMessage, type ClientMessage, type ServerMessage } from "@mercon-mania/protocol";
 import { DelayLine, type NetOptions } from "./netOptions";
+import { PING_INTERVAL_MS, PingMeter } from "./PingMeter";
 
 /** Yang perlu diketahui pemakai RoomConnection tentang koneksinya. */
 export interface RoomConnectionHandlers {
@@ -27,6 +28,10 @@ export interface RoomConnectionHandlers {
  * Dengan ?lag= atau ?jitter= di URL (netOptions.ts), setiap pesan keluar dan masuk
  * ditahan dulu di DelayLine, termasuk kabar koneksi terbuka dan tertutup, supaya urutan
  * kejadiannya sama dengan jaringan yang benar-benar lambat.
+ *
+ * Selama terbuka, koneksi juga mengirim ping setiap 2 detik dan mencatat pong-nya di
+ * PingMeter (lihat pingMs). Pong tidak diteruskan ke onMessage, karena hanya dipakai di
+ * sini. Ping ikut ditahan DelayLine, jadi ?lag=200 terlihat sebagai ping sekitar 200 ms.
  */
 export class RoomConnection {
   private readonly socket: WebSocket;
@@ -34,6 +39,9 @@ export class RoomConnection {
   private readonly incoming: DelayLine;
   private everOpened = false;
   private closedByUs = false;
+  private readonly pingMeter = new PingMeter();
+  /** Timer pengirim ping, null sebelum terbuka dan setelah tertutup. */
+  private pingTimer: ReturnType<typeof setInterval> | null = null;
 
   constructor(
     url: string,
@@ -45,10 +53,14 @@ export class RoomConnection {
     this.socket = new WebSocket(url);
     this.socket.addEventListener("open", () => {
       this.everOpened = true;
-      this.deliver(() => handlers.onOpen());
+      this.deliver(() => {
+        handlers.onOpen();
+        this.startPinging();
+      });
     });
     this.socket.addEventListener("message", (event) => this.handleMessage(event));
     this.socket.addEventListener("close", () => {
+      this.stopPinging();
       const everOpened = this.everOpened;
       this.deliver(() => handlers.onClose(everOpened));
     });
@@ -64,9 +76,15 @@ export class RoomConnection {
     });
   }
 
+  /** Ping rata-rata ke server dalam milidetik, null kalau belum ada pong yang tiba. */
+  get pingMs(): number | null {
+    return this.pingMeter.pingMs;
+  }
+
   /** Menutup koneksi tanpa memanggil onClose. Pesan yang masih ditahan simulasi lag dibuang. */
   close(): void {
     this.closedByUs = true;
+    this.stopPinging();
     this.outgoing.clear();
     this.incoming.clear();
     this.socket.close();
@@ -81,6 +99,23 @@ export class RoomConnection {
     });
   }
 
+  /** Mengirim ping pertama sekarang, lalu satu lagi setiap PING_INTERVAL_MS. */
+  private startPinging(): void {
+    if (this.closedByUs || this.pingTimer !== null) {
+      return;
+    }
+    const ping = (): void => this.send({ type: "ping", sentAt: performance.now() });
+    ping();
+    this.pingTimer = setInterval(ping, PING_INTERVAL_MS);
+  }
+
+  private stopPinging(): void {
+    if (this.pingTimer !== null) {
+      clearInterval(this.pingTimer);
+      this.pingTimer = null;
+    }
+  }
+
   private handleMessage(event: MessageEvent): void {
     if (this.closedByUs) {
       return;
@@ -92,6 +127,11 @@ export class RoomConnection {
     const message = parseServerMessage(event.data);
     if (message === null) {
       console.warn("Ignoring a malformed message from the room server", event.data);
+      return;
+    }
+    if (message.type === "pong") {
+      // Jam dibaca saat pong benar-benar diserahkan (setelah simulasi lag), bukan saat tiba.
+      this.deliver(() => this.pingMeter.record(message.sentAt, performance.now()));
       return;
     }
     this.deliver(() => this.handlers.onMessage(message));

@@ -101,7 +101,7 @@ await loadTextureLibrary();
 let settings = applyUrlOverrides(loadSettings(), window.location.search);
 const view = new GameView(requireElement("game"));
 view.setCameraMode(loadCameraMode(), true);
-const hud = new Hud(requireElement("hud"), requireElement("help"));
+const hud = new Hud(requireElement("hud"), requireElement("help"), requireElement("player-list"));
 const banner = new Banner(document.body);
 const overlay = new ResultOverlay(document.body);
 const title = new TitleScreen(document.body);
@@ -347,7 +347,7 @@ function showPlaying(seed: number): void {
   const mapName = mapConfigById(runner.current.map.id).name;
   const isThr = runner.current.mode === "thr";
   const place = isThr ? `${mapName}  |  THR` : mapName;
-  hud.startRound(seed, settings, series === null ? place : `${roundLabel(series)}  |  ${place}`);
+  hud.startRound(seed, settings, series === null ? place : `${roundLabel(series)}  |  ${place}`, series?.wins ?? []);
   const hazard = runner.current.hazard;
   const subtitle = [isThr ? THR_INTRO : "", hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro]
     .filter((text) => text !== "")

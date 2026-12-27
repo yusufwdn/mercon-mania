@@ -129,6 +129,7 @@ export class OnlineRoundController {
     this.trackRoundEnd(sample.events, timeMs);
     this.showHazardWarnings(sample.events, timeMs);
     hud.update(sample.current);
+    hud.setPing(this.deps.online.pingMs);
     banner.update(timeMs);
     this.updateResult(match, sample.current.result, timeMs);
     const drawn = this.withPrediction(match, sample);
@@ -163,7 +164,7 @@ export class OnlineRoundController {
     const isThr = state.mode === "thr";
     const place = isThr ? `${mapName}  |  THR` : mapName;
     hud.setVisible(true);
-    hud.startOnlineRound(`${roundLabel(match.series)}  |  ${place}`, match.you, (id) => match.nameOf(id));
+    hud.startOnlineRound(`${roundLabel(match.series)}  |  ${place}`, match.you, (id) => match.nameOf(id), match.series.wins);
     const hazard = state.hazard;
     const subtitle = [isThr ? THR_INTRO : "", hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro]
       .filter((text) => text !== "")
