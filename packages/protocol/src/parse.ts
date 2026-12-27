@@ -86,10 +86,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return { type: "startRound" };
     case "input": {
       const move = data["move"] === null ? null : DIRECTIONS.find((direction) => direction === data["move"]);
-      if (move === undefined || typeof data["bomb"] !== "boolean") {
+      const seq = data["seq"];
+      if (move === undefined || typeof data["bomb"] !== "boolean" || !isSequenceNumber(seq)) {
         return null;
       }
-      return { type: "input", move, bomb: data["bomb"] };
+      return { type: "input", seq, move, bomb: data["bomb"] };
     }
     case "leaveRoom":
       return { type: "leaveRoom" };
@@ -131,7 +132,10 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     case "snapshot": {
       const snapshot = readSnapshot(data["snapshot"]);
       const events = data["events"];
-      return snapshot === null || !isEventList(events) ? null : { type: "snapshot", snapshot, events };
+      const ack = data["ack"];
+      return snapshot === null || !isEventList(events) || !isSequenceNumber(ack)
+        ? null
+        : { type: "snapshot", snapshot, events, ack };
     }
     case "roundOver": {
       const series = readSeries(data["series"]);
@@ -264,6 +268,11 @@ function readLook(value: unknown): unknown {
     return undefined;
   }
   return JSON.stringify(value).length <= MAX_LOOK_BYTES ? value : undefined;
+}
+
+/** Nomor urut input: bilangan bulat 0 atau lebih, masih dalam batas angka aman JavaScript. */
+function isSequenceNumber(value: unknown): value is number {
+  return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
 }
 
 function isSlot(value: unknown): value is number {

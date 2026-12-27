@@ -23,8 +23,14 @@ import type { Snapshot } from "./snapshot";
 // Alur ronde (v0.5 langkah 2):
 //
 //   host: startRound  ------->  lobby { playing: true } + roundStarted ke semua
-//   setiap klien: input ----->  arah terakhir dan tekanan mercon pemain itu
-//                     <-------  snapshot + event, setiap 3 tick (20 kali per detik)
+//   setiap klien: input #seq ->  satu per tick klien (60 per detik), diantre server dan
+//                                dipakai satu per tick server, urut nomornya
+//                     <-------  snapshot + event + ack, setiap 3 tick (20 kali per detik)
+//                               ack = nomor input terakhir penerima yang sudah dipakai
+//
+// Prediksi gerak (v0.5 langkah 3): klien langsung menggerakkan karakternya sendiri dengan
+// stepPlayerMovement. Saat snapshot tiba, posisi dari server diambil lalu input yang
+// nomornya lebih besar dari ack dijalankan ulang di atasnya (Predictor.ts di web).
 //                     <-------  roundOver (skor) saat ronde selesai
 //                               8 detik kemudian: roundStarted berikutnya, atau
 //                     <-------  lobby { playing: false } kalau sudah ada juara
@@ -33,7 +39,7 @@ import type { Snapshot } from "./snapshot";
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 3;
+export const PROTOCOL_VERSION = 4;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;
@@ -49,7 +55,7 @@ export type ClientMessage =
   | { type: "updateProfile"; name: string; look: unknown }
   | { type: "updateSettings"; settings: RoomSettings }
   | { type: "startRound" }
-  | { type: "input"; move: Direction | null; bomb: boolean }
+  | { type: "input"; seq: number; move: Direction | null; bomb: boolean }
   | { type: "leaveRoom" };
 
 /**
@@ -130,7 +136,13 @@ export type ServerMessage =
       series: SeriesState;
       snapshot: Snapshot;
     }
-  | { type: "snapshot"; snapshot: Snapshot; events: GameEvent[] }
+  | {
+      type: "snapshot";
+      snapshot: Snapshot;
+      events: GameEvent[];
+      /** Nomor input terakhir milik penerima yang sudah dipakai server, 0 kalau belum ada (atau penerima bot). */
+      ack: number;
+    }
   | {
       type: "roundOver";
       /** Skor setelah ronde ini dicatat. */

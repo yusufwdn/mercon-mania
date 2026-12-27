@@ -43,16 +43,21 @@ describe("parseClientMessage", () => {
       look: {},
     });
     expect(parseClientMessage('{"type":"updateProfile","name":"Sari","look":null}')).toBeNull();
-    expect(parseClientMessage('{"type":"input","move":"left","bomb":true}')).toEqual({
+    expect(parseClientMessage('{"type":"input","seq":7,"move":"left","bomb":true}')).toEqual({
       type: "input",
+      seq: 7,
       move: "left",
       bomb: true,
     });
-    expect(parseClientMessage('{"type":"input","move":null,"bomb":false}')).toEqual({
+    expect(parseClientMessage('{"type":"input","seq":0,"move":null,"bomb":false}')).toEqual({
       type: "input",
+      seq: 0,
       move: null,
       bomb: false,
     });
+    expect(parseClientMessage('{"type":"input","move":"left","bomb":true}')).toBeNull();
+    expect(parseClientMessage('{"type":"input","seq":-1,"move":"left","bomb":true}')).toBeNull();
+    expect(parseClientMessage('{"type":"input","seq":1.5,"move":"left","bomb":true}')).toBeNull();
   });
 
   it("cleans settings instead of trusting them", () => {
@@ -161,8 +166,9 @@ describe("snapshots", () => {
 
   it("reads snapshot messages and rejects a map with the wrong size", () => {
     const snapshot = toSnapshot(sampleState());
-    const message = { type: "snapshot", snapshot, events: [{ type: "crateDestroyed", tileX: 1, tileY: 2 }] };
+    const message = { type: "snapshot", snapshot, events: [{ type: "crateDestroyed", tileX: 1, tileY: 2 }], ack: 42 };
     expect(parseServerMessage(JSON.stringify(message))).toEqual(message);
+    expect(parseServerMessage(JSON.stringify({ ...message, ack: undefined }))).toBeNull();
     const broken = { ...message, snapshot: { ...snapshot, map: { ...snapshot.map, tiles: "..." } } };
     expect(parseServerMessage(JSON.stringify(broken))).toBeNull();
   });
