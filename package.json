@@ -1,6 +1,7 @@
 {
   "name": "mercon-mania",
   "private": true,
+  "license": "MIT",
   "packageManager": "pnpm@11.5.2",
   "scripts": {
     "dev": "pnpm --filter @mercon-mania/web dev",
