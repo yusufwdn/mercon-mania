@@ -442,7 +442,7 @@ export class OnlineScreen {
    */
   private openConnection(firstMessage: ClientMessage): void {
     this.connection?.close();
-    const url = serverUrl(window.location, import.meta.env.VITE_SERVER_URL);
+    const url = serverUrl(window.location, import.meta.env.VITE_SERVER_URL, import.meta.env.PROD);
     this.connection = new RoomConnection(
       url,
       {
