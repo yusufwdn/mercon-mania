@@ -59,6 +59,16 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage('{"type":"input","seq":-1,"move":"left","bomb":true}')).toBeNull();
     expect(parseClientMessage('{"type":"input","seq":1.5,"move":"left","bomb":true}')).toBeNull();
     expect(parseClientMessage('{"type":"ping","sentAt":5012.4}')).toEqual({ type: "ping", sentAt: 5012.4 });
+    expect(parseClientMessage('{"type":"rejoinRoom","version":6,"code":"KTPB7X","token":"abc123"}')).toEqual({
+      type: "rejoinRoom",
+      version: 6,
+      code: "KTPB7X",
+      token: "abc123",
+    });
+    expect(parseClientMessage('{"type":"rejoinRoom","version":6,"code":"KTPB7X","token":""}')).toBeNull();
+    expect(
+      parseClientMessage(JSON.stringify({ type: "rejoinRoom", version: 6, code: "KTPB7X", token: "x".repeat(65) })),
+    ).toBeNull();
     expect(parseClientMessage('{"type":"ping"}')).toBeNull();
     expect(parseClientMessage('{"type":"ping","sentAt":-1}')).toBeNull();
     expect(parseClientMessage('{"type":"ping","sentAt":"5000"}')).toBeNull();
@@ -96,7 +106,7 @@ describe("parseServerMessage", () => {
         code: "KTPB",
         hostSlot: 0,
         settings: DEFAULT_ROOM_SETTINGS,
-        members: [{ slot: 0, name: "Budi", look, ready: false }],
+        members: [{ slot: 0, name: "Budi", look, ready: false, connected: true }],
         playing: false,
       },
     };
@@ -106,6 +116,23 @@ describe("parseServerMessage", () => {
     ).toBeNull();
     expect(parseServerMessage('{"type":"error","error":"roomFull"}')).toEqual({ type: "error", error: "roomFull" });
     expect(parseServerMessage('{"type":"error","error":"meledak"}')).toBeNull();
+  });
+
+  it("reads joined with its seat token and seat control changes", () => {
+    expect(parseServerMessage('{"type":"joined","code":"KTPB7X","slot":2,"token":"abc"}')).toEqual({
+      type: "joined",
+      code: "KTPB7X",
+      slot: 2,
+      token: "abc",
+    });
+    expect(parseServerMessage('{"type":"joined","code":"KTPB7X","slot":2}')).toBeNull();
+    expect(parseServerMessage('{"type":"seatControl","playerId":3,"control":"away"}')).toEqual({
+      type: "seatControl",
+      playerId: 3,
+      control: "away",
+    });
+    expect(parseServerMessage('{"type":"seatControl","playerId":3,"control":"afk"}')).toBeNull();
+    expect(parseServerMessage('{"type":"error","error":"seatExpired"}')).toEqual({ type: "error", error: "seatExpired" });
   });
 
   it("reads a pong and rejects one without a clock time", () => {

@@ -41,12 +41,26 @@ import type { Snapshot } from "./snapshot";
 //
 //   ping { sentAt: 5000 } --->  (tidak diubah)
 //                     <-------  pong { sentAt: 5000 }      tiba 5048 -> ping 48 ms
+//
+// Sambung ulang (v0.5 langkah 4): joined membawa token rahasia milik kursi itu. Koneksi
+// yang putus tidak langsung dikeluarkan: anggotanya ditandai terputus dan kursinya
+// dipegang bot. Klien menyambung lagi dengan token itu.
+//
+//   klien (koneksi baru)        server
+//   rejoinRoom { code, token } ->  token cocok: kursi kembali ke klien ini
+//                     <-------  joined { code, slot, token }
+//                     <-------  lobby { ... }
+//                     <-------  roundStarted (snapshot sekarang), kalau sedang bermain
+//                     <-------  roundOver, kalau sedang jeda antar ronde
+//   token tidak dikenal  <----  error seatExpired
+// Perubahan kursi selama ronde (terputus, kembali, keluar) diumumkan ke semua dengan
+// seatControl.
 
 /**
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 5;
+export const PROTOCOL_VERSION = 6;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;
@@ -54,10 +68,23 @@ export const MAX_ROOM_PLAYERS = 8;
 /** Batas ukuran satu pesan dari klien, dalam byte. Pesan lebih besar ditolak server. */
 export const MAX_CLIENT_MESSAGE_BYTES = 4096;
 
+/** Panjang token kursi paling panjang yang diterima. Token buatan server 32 karakter. */
+export const MAX_SEAT_TOKEN_LENGTH = 64;
+
+/**
+ * Siapa yang menggerakkan satu kursi di ronde:
+ * - human: pemiliknya sendiri.
+ * - away: pemiliknya terputus, bot memegang sementara sampai ia kembali.
+ * - bot: bot. Slot kosong, atau anggota yang sudah keluar.
+ */
+export type SeatControl = "human" | "away" | "bot";
+
 /** Pesan dari klien ke server. */
 export type ClientMessage =
   | { type: "createRoom"; version: number; name: string; look: unknown }
   | { type: "joinRoom"; version: number; code: string; name: string; look: unknown }
+  /** Masuk lagi ke kursi lama setelah koneksi putus. token dari pesan joined sebelumnya. */
+  | { type: "rejoinRoom"; version: number; code: string; token: string }
   | { type: "setReady"; ready: boolean }
   | { type: "updateProfile"; name: string; look: unknown }
   | { type: "updateSettings"; settings: RoomSettings }
@@ -73,12 +100,14 @@ export type ClientMessage =
  * - name: nama yang sudah dibersihkan server (sanitizeName).
  * - look: baju pilihan pemain. Server tidak memeriksa isinya selain ukuran; klien
  *   memeriksanya dengan parseLook dan memakai baju bawaan kalau tidak valid.
+ * - connected: false selama koneksinya putus dan server menunggu ia kembali.
  */
 export interface LobbyMember {
   slot: number;
   name: string;
   look: unknown;
   ready: boolean;
+  connected: boolean;
 }
 
 /**
@@ -97,13 +126,13 @@ export interface LobbyState {
  * Satu pemain di ronde online.
  * - playerId: id di GameState. Sama dengan slot lobby kalau slot kosong diisi bot; kalau
  *   tidak, anggota diberi id 0, 1, 2, ... urut slot, karena titik muncul diambil dari depan.
- * - bot: true untuk slot kosong, dan untuk anggota yang keluar di tengah ronde.
+ * - control: siapa yang menggerakkan kursi ini saat pesan dikirim (lihat SeatControl).
  */
 export interface RoundPlayer {
   playerId: number;
   name: string;
   look: unknown;
-  bot: boolean;
+  control: SeatControl;
 }
 
 /**
@@ -116,6 +145,8 @@ export interface RoundPlayer {
  * - notReady: host menekan Mulai sebelum semua anggota lain siap.
  * - notEnoughPlayers: hanya 1 manusia dan slot kosong tidak diisi bot.
  * - roundInProgress: room sedang bermain, belum bisa dimasuki.
+ * - seatExpired: rejoinRoom gagal. Room sudah tidak ada, atau kursinya sudah dilepas
+ *   karena terlalu lama terputus.
  */
 export type ErrorCode =
   | "badMessage"
@@ -127,11 +158,13 @@ export type ErrorCode =
   | "alreadyInRoom"
   | "notReady"
   | "notEnoughPlayers"
-  | "roundInProgress";
+  | "roundInProgress"
+  | "seatExpired";
 
 /** Pesan dari server ke klien. */
 export type ServerMessage =
-  | { type: "joined"; code: string; slot: number }
+  /** token: rahasia milik kursi ini, untuk rejoinRoom kalau koneksi putus. */
+  | { type: "joined"; code: string; slot: number; token: string }
   | { type: "lobby"; lobby: LobbyState }
   | { type: "left" }
   | { type: "error"; error: ErrorCode }
@@ -159,5 +192,7 @@ export type ServerMessage =
       /** Detik sampai ronde berikutnya mulai, atau sampai kembali ke lobby kalau sudah ada juara. */
       secondsUntilNext: number;
     }
+  /** Kursi playerId berganti pengendali di tengah ronde (terputus, kembali, atau keluar). */
+  | { type: "seatControl"; playerId: number; control: SeatControl }
   /** Balasan ping, membawa sentAt yang sama persis dengan ping-nya. */
   | { type: "pong"; sentAt: number };

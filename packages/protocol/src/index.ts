@@ -4,12 +4,14 @@
 export {
   MAX_CLIENT_MESSAGE_BYTES,
   MAX_ROOM_PLAYERS,
+  MAX_SEAT_TOKEN_LENGTH,
   PROTOCOL_VERSION,
   type ClientMessage,
   type ErrorCode,
   type LobbyMember,
   type LobbyState,
   type RoundPlayer,
+  type SeatControl,
   type ServerMessage,
 } from "./messages";
 export {

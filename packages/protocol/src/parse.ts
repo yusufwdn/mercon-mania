@@ -2,11 +2,13 @@ import type { Direction, GameEvent, SeriesState } from "@mercon-mania/game";
 import {
   MAX_CLIENT_MESSAGE_BYTES,
   MAX_ROOM_PLAYERS,
+  MAX_SEAT_TOKEN_LENGTH,
   type ClientMessage,
   type ErrorCode,
   type LobbyMember,
   type LobbyState,
   type RoundPlayer,
+  type SeatControl,
   type ServerMessage,
 } from "./messages";
 import { parseRoomSettings } from "./settings";
@@ -33,7 +35,10 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "notReady",
   "notEnoughPlayers",
   "roundInProgress",
+  "seatExpired",
 ];
+
+const SEAT_CONTROLS: readonly SeatControl[] = ["human", "away", "bot"];
 
 const DIRECTIONS: readonly Direction[] = ["up", "down", "left", "right"];
 
@@ -60,6 +65,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
         return null;
       }
       return { type: "createRoom", version, name, look };
+    }
+    case "rejoinRoom": {
+      const version = data["version"];
+      const code = data["code"];
+      const token = data["token"];
+      if (typeof version !== "number" || typeof code !== "string" || !isSeatToken(token)) {
+        return null;
+      }
+      return { type: "rejoinRoom", version, code, token };
     }
     case "joinRoom": {
       const version = data["version"];
@@ -116,8 +130,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
   }
   switch (data["type"]) {
     case "joined":
-      return typeof data["code"] === "string" && isSlot(data["slot"])
-        ? { type: "joined", code: data["code"], slot: data["slot"] }
+      return typeof data["code"] === "string" && isSlot(data["slot"]) && isSeatToken(data["token"])
+        ? { type: "joined", code: data["code"], slot: data["slot"], token: data["token"] }
         : null;
     case "lobby": {
       const lobby = readLobby(data["lobby"]);
@@ -148,6 +162,12 @@ export function parseServerMessage(raw: string): ServerMessage | null {
     }
     case "pong":
       return isClockTime(data["sentAt"]) ? { type: "pong", sentAt: data["sentAt"] } : null;
+    case "seatControl": {
+      const control = SEAT_CONTROLS.find((candidate) => candidate === data["control"]);
+      return isSlot(data["playerId"]) && control !== undefined
+        ? { type: "seatControl", playerId: data["playerId"], control }
+        : null;
+    }
     default:
       return null;
   }
@@ -185,10 +205,11 @@ function readRoundPlayer(value: unknown): RoundPlayer | null {
     return null;
   }
   const data = value as Record<string, unknown>;
-  if (!isSlot(data["playerId"]) || typeof data["name"] !== "string" || typeof data["bot"] !== "boolean") {
+  const control = SEAT_CONTROLS.find((candidate) => candidate === data["control"]);
+  if (!isSlot(data["playerId"]) || typeof data["name"] !== "string" || control === undefined) {
     return null;
   }
-  return { playerId: data["playerId"], name: data["name"], look: data["look"], bot: data["bot"] };
+  return { playerId: data["playerId"], name: data["name"], look: data["look"], control };
 }
 
 /**
@@ -287,6 +308,11 @@ function isClockTime(value: unknown): value is number {
   return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
+/** Token kursi: teks tidak kosong, paling panjang MAX_SEAT_TOKEN_LENGTH. */
+function isSeatToken(value: unknown): value is string {
+  return typeof value === "string" && value.length > 0 && value.length <= MAX_SEAT_TOKEN_LENGTH;
+}
+
 function isSlot(value: unknown): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0 && value < MAX_ROOM_PLAYERS;
 }
@@ -324,8 +350,19 @@ function readMember(value: unknown): LobbyMember | null {
     return null;
   }
   const data = value as Record<string, unknown>;
-  if (!isSlot(data["slot"]) || typeof data["name"] !== "string" || typeof data["ready"] !== "boolean") {
+  if (
+    !isSlot(data["slot"]) ||
+    typeof data["name"] !== "string" ||
+    typeof data["ready"] !== "boolean" ||
+    typeof data["connected"] !== "boolean"
+  ) {
     return null;
   }
-  return { slot: data["slot"], name: data["name"], look: data["look"], ready: data["ready"] };
+  return {
+    slot: data["slot"],
+    name: data["name"],
+    look: data["look"],
+    ready: data["ready"],
+    connected: data["connected"],
+  };
 }
