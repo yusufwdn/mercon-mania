@@ -1,16 +1,25 @@
+import { existsSync } from "node:fs";
+import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import { networkInterfaces } from "node:os";
 import { performance } from "node:perf_hooks";
+import { fileURLToPath } from "node:url";
 import { MAX_CLIENT_MESSAGE_BYTES, type ServerMessage } from "@mercon-mania/protocol";
 import { WebSocket, WebSocketServer } from "ws";
 import type { ClientConnection } from "./Room";
 import { RoomServer } from "./RoomServer";
+import { createWebHandler, sendText } from "./webFiles";
 
 // Titik masuk server room. Tugasnya hanya menyambungkan library ws ke RoomServer:
 // setiap WebSocket dibungkus menjadi ClientConnection, pesan teks diteruskan ke
 // RoomServer.handleMessage, dan koneksi tertutup ke handleDisconnect.
 //
-// Jalankan dengan `pnpm dev:server` dari root repo. Port bawaan 8787, bisa diganti
-// lewat variabel lingkungan PORT.
+// WebSocket menumpang di server HTTP biasa. Server HTTP itu menjawab /health (dipakai
+// health check hosting) dan, kalau dijalankan dengan --serve-web, mengirim
+// halaman hasil `pnpm build`. Jadi saat deploy cukup satu server dan satu alamat.
+//
+// - Dev: `pnpm dev:server`, port 8787, halaman tetap dari Vite di port 5173.
+// - Produksi: `pnpm start` (build halaman lalu jalankan server dengan --serve-web).
+// Port bisa diganti lewat variabel lingkungan PORT.
 
 /** Port bawaan server room. Klien web memakai port yang sama (net/serverUrl.ts). */
 const DEFAULT_PORT = 8787;
@@ -22,10 +31,30 @@ const DEFAULT_PORT = 8787;
 const HEARTBEAT_MS = 3_000;
 /** Jeda jam ronde. Lebih rapat dari 1 tick (16,7 ms) supaya tick berjalan merata. */
 const ADVANCE_MS = 4;
+/**
+ * Kompresi WebSocket (permessage-deflate). Snapshot JSON rata-rata 3,5 KB, tapi snapshot
+ * yang berurutan hampir sama. Dengan "context takeover" (bawaan ws) kompresor mengingat
+ * pesan sebelumnya, jadi yang terkirim hanya sekitar 140 byte per snapshot. Ini memangkas
+ * biaya bandwidth hosting sekitar 25 kali. Pesan di bawah 256 byte (pong, input) tidak
+ * dikompres karena hematnya tidak sebanding dengan kerjanya.
+ */
+const COMPRESSION = { threshold: 256 };
+/** Folder hasil `pnpm build` web, relatif terhadap file ini (apps/server/src -> apps/web/dist). */
+const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 
 const port = readPort(process.env["PORT"]);
+const serveWeb = process.argv.includes("--serve-web");
+const webHandler = serveWeb ? createWebHandler(WEB_DIST) : null;
+if (serveWeb && !existsSync(`${WEB_DIST}index.html`)) {
+  console.warn(`--serve-web: ${WEB_DIST}index.html tidak ada. Jalankan pnpm build dulu.`);
+}
 const rooms = new RoomServer();
-const server = new WebSocketServer({ port, maxPayload: MAX_CLIENT_MESSAGE_BYTES });
+const httpServer = createServer(handleHttp);
+const server = new WebSocketServer({
+  server: httpServer,
+  maxPayload: MAX_CLIENT_MESSAGE_BYTES,
+  perMessageDeflate: COMPRESSION,
+});
 /** Koneksi yang sudah menjawab ping terakhir. */
 const aliveSockets = new WeakSet<WebSocket>();
 let nextClientId = 1;
@@ -45,10 +74,10 @@ server.on("connection", (socket) => {
   socket.on("error", (error) => console.warn(`Client ${client.id} socket error:`, error.message));
 });
 
-server.on("listening", () => {
-  console.log(`Mercon Mania room server on port ${port}`);
+httpServer.listen(port, () => {
+  console.log(`Mercon Mania room server on port ${port}${serveWeb ? `, web from ${WEB_DIST}` : ""}`);
   for (const address of lanAddresses()) {
-    console.log(`  LAN: ws://${address}:${port}`);
+    console.log(`  LAN: ${serveWeb ? "http" : "ws"}://${address}:${port}`);
   }
 });
 
@@ -71,6 +100,22 @@ server.on("close", () => {
   clearInterval(heartbeat);
   clearInterval(gameClock);
 });
+
+/**
+ * Menjawab permintaan HTTP biasa (bukan WebSocket). /health selalu dijawab "ok" supaya
+ * hosting tahu proses masih hidup. Sisanya file web kalau --serve-web, atau 404.
+ */
+function handleHttp(request: IncomingMessage, response: ServerResponse): void {
+  if (request.url === "/health") {
+    sendText(response, 200, "ok");
+    return;
+  }
+  if (webHandler === null) {
+    sendText(response, 404, "Mercon Mania room server. Halaman web ada di pnpm dev (port 5173).");
+    return;
+  }
+  webHandler(request, response);
+}
 
 /** Membungkus WebSocket menjadi ClientConnection. Pesan ke koneksi yang sudah tertutup dibuang. */
 function wrapSocket(socket: WebSocket, id: number): ClientConnection {
