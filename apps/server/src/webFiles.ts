@@ -54,7 +54,7 @@ export function cacheControlOf(urlPath: string): string {
 /**
  * Mengubah path URL menjadi path file di dalam `root`, atau null kalau tidak sah.
  *
- * - Query string dibuang: "/?room=KTPB" -> index.html.
+ * - Query string dibuang: "/?room=KTPB7X" -> index.html.
  * - "/" dan path yang diakhiri "/" mengarah ke index.html di folder itu.
  * - Path yang keluar dari root ("/../package.json", termasuk versi %2e%2e) ditolak. Tanpa
  *   pengecekan ini siapa pun bisa membaca file mana saja di server.
