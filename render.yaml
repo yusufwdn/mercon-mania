@@ -1,0 +1,20 @@
+# Konfigurasi deploy Render (Blueprint). Langkah deploy ada di
+# docs/learning/v0.5/06-deploy.md.
+#
+# Satu web service gratis: server room sekaligus pengirim halaman web, dibangun dari
+# Dockerfile di root repo. Alamatnya https://<name>.onrender.com, jadi kalau nama ini
+# sudah dipakai orang, Render menambahkan akhiran acak.
+services:
+  - type: web
+    name: mercon-mania
+    runtime: docker
+    # 0,1 CPU dan 512 MB. Satu ronde ber-8 memakai sekitar 1-2% satu core.
+    plan: free
+    # Region terdekat dari Jakarta. Tidak bisa diganti setelah service dibuat.
+    region: singapore
+    dockerfilePath: ./Dockerfile
+    dockerContext: .
+    # Render baru mengalihkan lalu lintas ke versi baru setelah /health menjawab 200.
+    healthCheckPath: /health
+    # Setiap push ke branch yang terhubung langsung dideploy.
+    autoDeployTrigger: commit

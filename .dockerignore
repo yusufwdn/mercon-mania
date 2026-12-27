@@ -1,0 +1,13 @@
+# Yang tidak perlu ikut dikirim ke builder Docker. node_modules dan dist dibuat ulang di
+# dalam image; dokumen dan file git tidak dipakai saat jalan.
+**/node_modules
+**/dist
+**/coverage
+**/*.log
+.git
+.vite
+docs
+*.png
+CLAUDE.md
+AGENTS.md
+.claude
