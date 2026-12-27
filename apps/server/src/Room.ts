@@ -199,9 +199,9 @@ export class Room {
     return null;
   }
 
-  /** Meneruskan input pemain ke ronde yang sedang berjalan. */
-  handleInput(clientId: number, move: Direction | null, bomb: boolean): void {
-    this.match?.setInput(clientId, move, bomb);
+  /** Meneruskan input bernomor pemain ke ronde yang sedang berjalan. */
+  handleInput(clientId: number, seq: number, move: Direction | null, bomb: boolean): void {
+    this.match?.pushInput(clientId, seq, move, bomb);
   }
 
   /**

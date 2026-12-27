@@ -99,7 +99,7 @@ export class RoomServer {
         return;
       }
       case "input":
-        this.roomOfClient.get(client.id)?.handleInput(client.id, message.move, message.bomb);
+        this.roomOfClient.get(client.id)?.handleInput(client.id, message.seq, message.move, message.bomb);
         return;
       case "leaveRoom":
         if (this.leaveCurrentRoom(client)) {

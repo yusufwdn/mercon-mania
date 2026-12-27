@@ -118,17 +118,29 @@ describe("running an online round", () => {
     send(server, host, { type: "startRound" });
     const start = messagesOf(host, "roundStarted")[0]?.snapshot.players[0];
     // P1 muncul di pojok kiri atas, jadi kanan dan bawah selalu terbuka (spawnSafeSteps).
-    send(server, host, { type: "input", move: "right", bomb: false });
+    send(server, host, { type: "input", seq: 1, move: "right", bomb: false });
     runClock(server, 0, 500);
     const later = messagesOf(host, "snapshot").at(-1)?.snapshot.players[0];
     expect(later?.x).toBeGreaterThan(start?.x ?? Infinity);
+  });
+
+  it("acknowledges each player's own inputs in the snapshots", () => {
+    const { server, host, friend } = roomWithFriend();
+    send(server, host, { type: "startRound" });
+    for (let seq = 1; seq <= 3; seq++) {
+      send(server, host, { type: "input", seq, move: "down", bomb: false });
+    }
+    runClock(server, 0, 200);
+    expect(messagesOf(host, "snapshot").at(-1)?.ack).toBe(3);
+    // Teman belum mengirim input apa pun, jadi ack-nya tetap 0.
+    expect(messagesOf(friend, "snapshot").at(-1)?.ack).toBe(0);
   });
 
   it("places exactly one bomb per press", () => {
     const { server, host } = roomWithFriend();
     send(server, host, { type: "startRound" });
     runClock(server, 0, 100);
-    send(server, host, { type: "input", move: null, bomb: true });
+    send(server, host, { type: "input", seq: 1, move: null, bomb: true });
     runClock(server, 104, 600);
     const placed = messagesOf(host, "snapshot")
       .flatMap((message) => message.events)

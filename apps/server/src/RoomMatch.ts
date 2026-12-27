@@ -13,6 +13,7 @@ import {
   type SeriesState,
 } from "@mercon-mania/game";
 import { toSnapshot, type RoundPlayer, type ServerMessage } from "@mercon-mania/protocol";
+import { InputQueue } from "./InputQueue";
 import type { ClientConnection } from "./Room";
 
 /** Lama satu tick dalam milidetik (60 tick per detik -> sekitar 16,7 ms). */
@@ -28,16 +29,14 @@ const MAX_CATCH_UP_TICKS = 15;
 
 /**
  * Satu kursi di ronde: pemain manusia (client terisi) atau bot.
- * - move: arah terakhir yang dikirim pemain, dipakai terus sampai ia mengirim arah lain.
- * - bombPending: pemain menekan tombol mercon sejak tick terakhir. Dipakai sekali, jadi
- *   satu tekanan tidak menjadi dua mercon walau dua tick berjalan sekaligus.
+ * - inputs: antrean input bernomor dari klien pemain ini (InputQueue.ts). Tetap ada
+ *   setelah kursi diambil bot, hanya tidak dipakai lagi.
  */
 interface Seat {
   player: RoundPlayer;
   client: ClientConnection | null;
   bot: Bot | null;
-  move: Direction | null;
-  bombPending: boolean;
+  inputs: InputQueue;
 }
 
 /** Data kursi yang diberikan Room saat ronde dibuat. client null = bot. */
@@ -76,8 +75,7 @@ export class RoomMatch {
       player: { playerId: setup.playerId, name: setup.name, look: setup.look, bot: setup.client === null },
       client: setup.client,
       bot: setup.client === null ? new Bot(setup.playerId, difficulty, seed) : null,
-      move: null,
-      bombPending: false,
+      inputs: new InputQueue(),
     }));
   }
 
@@ -99,14 +97,9 @@ export class RoomMatch {
     }
   }
 
-  /** Mencatat input terbaru dari satu klien. Klien yang tidak punya kursi diabaikan. */
-  setInput(clientId: number, move: Direction | null, bomb: boolean): void {
-    const seat = this.findSeat(clientId);
-    if (seat === undefined) {
-      return;
-    }
-    seat.move = move;
-    seat.bombPending = seat.bombPending || bomb;
+  /** Memasukkan input bernomor dari satu klien ke antreannya. Klien tanpa kursi diabaikan. */
+  pushInput(clientId: number, seq: number, move: Direction | null, bomb: boolean): void {
+    this.findSeat(clientId)?.inputs.push(seq, move, bomb);
   }
 
   /**
@@ -157,7 +150,7 @@ export class RoomMatch {
     }
   }
 
-  /** Input semua pemain urut playerId: bot memutuskan dari state, manusia dari pesan terakhirnya. */
+  /** Input semua pemain urut playerId: bot memutuskan dari state, manusia dari antreannya. */
   private collectInputs(): PlayerInput[] {
     return this.state.players.map((player) => {
       const seat = this.seats.find((candidate) => candidate.player.playerId === player.id);
@@ -167,15 +160,18 @@ export class RoomMatch {
       if (seat.bot !== null) {
         return seat.bot.decide(this.state);
       }
-      const input = { move: seat.move, placeBomb: seat.bombPending };
-      seat.bombPending = false;
-      return input;
+      return seat.inputs.next();
     });
   }
 
+  /**
+   * Mengirim snapshot ke setiap pemain manusia. Isinya sama untuk semua, kecuali ack:
+   * nomor input terakhir milik penerima itu yang sudah dipakai, untuk prediksi geraknya.
+   */
   private broadcastSnapshot(): void {
-    const message: ServerMessage = { type: "snapshot", snapshot: toSnapshot(this.state), events: this.pendingEvents };
+    const snapshot = toSnapshot(this.state);
     for (const seat of this.seats) {
+      const message: ServerMessage = { type: "snapshot", snapshot, events: this.pendingEvents, ack: seat.inputs.ack };
       seat.client?.send(message);
     }
     this.pendingEvents = [];
