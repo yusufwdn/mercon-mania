@@ -40,6 +40,8 @@ export interface LobbySlot {
   /** Keterangan kecil di bawah nama, misalnya "host, kamu". Kosong kalau tidak ada. */
   tags: string;
   ready: boolean;
+  /** false selama koneksi anggota ini putus dan server menunggu ia kembali. */
+  connected: boolean;
 }
 
 /** Satu panggung: alas, cincin status, karakter (kalau terisi), dan label HTML di atasnya. */
@@ -237,6 +239,14 @@ function renderLabel(label: HTMLElement, slot: number, occupant: LobbySlot | nul
   tags.textContent = occupant.tags;
   const status = document.createElement("span");
   status.className = occupant.ready ? "lobby-stage-ready" : "lobby-stage-waiting";
-  status.textContent = occupant.ready ? "SIAP" : "belum siap";
+  status.textContent = slotStatusText(occupant);
   label.replaceChildren(number, name, tags, status);
+}
+
+/** Teks status di bawah nama: terputus lebih penting daripada siap atau belum. */
+function slotStatusText(occupant: LobbySlot): string {
+  if (!occupant.connected) {
+    return "terputus";
+  }
+  return occupant.ready ? "SIAP" : "belum siap";
 }

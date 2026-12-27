@@ -329,6 +329,8 @@ function showTitle(): void {
 function showOnline(roomCode: string | null): void {
   mode = "online";
   title.hide();
+  // Dibuka langsung dari link ?room=, HUD ronde bot di belakang belum pernah disembunyikan.
+  hud.setVisible(false);
   clearSeedFromUrl();
   online.open(roomCode);
 }

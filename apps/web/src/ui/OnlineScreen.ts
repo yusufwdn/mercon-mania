@@ -17,7 +17,7 @@ import type { NetOptions } from "../net/netOptions";
 import { RoomConnection } from "../net/RoomConnection";
 import { inviteLink, serverUrl } from "../net/serverUrl";
 import type { OnlineInput } from "../online/onlineInput";
-import { loadName, saveName, writeRoomCodeToUrl } from "../online/onlineStorage";
+import { loadName, loadSeat, saveName, saveSeat, writeRoomCodeToUrl } from "../online/onlineStorage";
 import { LobbyStage, type LobbySlot } from "../render/LobbyStage";
 import { roomSettingsCards } from "./settingsCards";
 import { SettingsForm } from "./SettingsForm";
@@ -26,13 +26,30 @@ import { SettingsForm } from "./SettingsForm";
  * Bagian layar yang tampil:
  * - entry: isi nama, lalu Bikin room atau ketik kode dan Gabung.
  * - connecting: menunggu server menjawab.
+ * - rejoining: halaman baru dimuat ulang dan sedang masuk lagi ke kursi lama. Hanya teks
+ *   status yang tampil, tanpa kolom isian, karena biasanya hanya sepersekian detik.
  * - lobby: sudah di dalam room. Selama ronde berjalan fasenya tetap lobby, hanya layarnya
  *   disembunyikan (hideForRound), karena koneksi dan keanggotaan room tetap sama.
+ * - reconnecting: koneksi putus tanpa sengaja dan sedang dicoba sambung lagi. Bagi
+ *   main.ts masih dihitung "di dalam room", jadi tampilan ronde atau lobby tetap ada.
  */
-type Phase = "entry" | "connecting" | "lobby";
+type Phase = "entry" | "connecting" | "rejoining" | "lobby" | "reconnecting";
 
 /** Pesan ronde yang diteruskan ke main.ts, bukan ditangani layar lobby. */
-export type GameMessage = Extract<ServerMessage, { type: "roundStarted" | "snapshot" | "roundOver" }>;
+export type GameMessage = Extract<
+  ServerMessage,
+  { type: "roundStarted" | "snapshot" | "roundOver" | "seatControl" }
+>;
+
+/** Jeda percobaan sambung ulang pertama; berikutnya dua kali lipat sampai RECONNECT_MAX_DELAY_MS. */
+const RECONNECT_FIRST_DELAY_MS = 500;
+const RECONNECT_MAX_DELAY_MS = 4000;
+/**
+ * Berhenti mencoba setelah selama ini. Server memegang kursi lobby 30 detik dan kursi
+ * ronde sampai rangkaian selesai; setelah satu menit gagal, server kemungkinan besar
+ * memang tidak bisa dihubungi.
+ */
+const RECONNECT_GIVE_UP_MS = 60_000;
 
 /**
  * Berapa lama Esc pertama di lobby "menunggu" Esc kedua. Esc sekali hanya menampilkan
@@ -52,6 +69,7 @@ const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
   notReady: "Tunggu semua pemain siap dulu.",
   notEnoughPlayers: "Butuh minimal 2 pemain, atau isi slot kosong dengan bot.",
   roundInProgress: "Room ini sedang bermain. Tunggu rangkaian rondenya selesai.",
+  seatExpired: "Kursimu di room itu sudah dilepas. Gabung lagi sebagai pemain baru.",
 };
 
 /**
@@ -70,6 +88,10 @@ const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
  * menunggu. Ganti baju membuka layar Ganti baju di atas lobby tanpa memutus koneksi:
  * layar ini hanya mencatat permintaannya (takeCustomizeRequest), main.ts yang membuka
  * layar Ganti baju, lalu memanggil returnFromCustomize() setelah selesai.
+ *
+ * Koneksi yang putus tanpa sengaja disambung ulang otomatis (langkah 4): kode room dan
+ * token dari pesan joined disimpan di sessionStorage, lalu dikirim dengan rejoinRoom.
+ * Hal yang sama dipakai saat halaman dimuat ulang dengan ?room= di URL.
  *
  * Tombol: Esc di entry = kembali ke layar judul. Esc di lobby harus ditekan dua kali
  * dalam ESC_CONFIRM_MS untuk keluar room; tombol Keluar langsung keluar.
@@ -104,6 +126,10 @@ export class OnlineScreen {
   private mySlot: number | null = null;
   private lobby: LobbyState | null = null;
   private gameMessages: GameMessage[] = [];
+  /** Percobaan sambung ulang: urutan percobaan, waktu mulai, dan timer percobaan berikutnya. */
+  private reconnectAttempt = 0;
+  private reconnectStartedMs = 0;
+  private reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 
   constructor(
     parent: HTMLElement,
@@ -172,9 +198,14 @@ export class OnlineScreen {
     return this.visible;
   }
 
-  /** Sudah di dalam room (lobby atau sedang bermain), dengan koneksi yang masih hidup. */
+  /** Sudah di dalam room (lobby atau sedang bermain), termasuk saat sedang menyambung ulang. */
   get isInRoom(): boolean {
-    return this.phase === "lobby";
+    return this.phase === "lobby" || this.phase === "reconnecting";
+  }
+
+  /** Koneksi putus dan sedang dicoba sambung lagi. Ronde online menampilkan pemberitahuan. */
+  get isReconnecting(): boolean {
+    return this.phase === "reconnecting";
   }
 
   /** Room sedang menjalankan rangkaian ronde. */
@@ -182,7 +213,11 @@ export class OnlineScreen {
     return this.lobby?.playing === true;
   }
 
-  /** Membuka layar. `roomCode` dari link undangan (?room=) langsung mengisi kolom kode. */
+  /**
+   * Membuka layar. `roomCode` dari link undangan (?room=) langsung mengisi kolom kode.
+   * Kalau tab ini masih menyimpan kursi di room itu (halaman baru dimuat ulang), langsung
+   * mencoba masuk lagi ke kursi tersebut.
+   */
   open(roomCode: string | null): void {
     this.showRoot();
     this.backRequested = false;
@@ -190,7 +225,19 @@ export class OnlineScreen {
     this.codeInput.value = roomCode ?? "";
     this.showPhase("entry");
     this.setStatus("");
+    const seat = loadSeat();
+    if (roomCode !== null && seat?.code === roomCode) {
+      this.showPhase("rejoining");
+      this.setStatus("Masuk lagi ke room...");
+      this.openConnection({ type: "rejoinRoom", version: PROTOCOL_VERSION, code: seat.code, token: seat.token });
+      return;
+    }
     (this.nameInput.value === "" ? this.nameInput : this.codeInput).focus();
+  }
+
+  /** Tombol K di panel ?netdebug=1: putuskan koneksi seolah jaringan putus. */
+  simulateConnectionDrop(): void {
+    this.connection?.simulateDrop();
   }
 
   /** Menutup layar dan koneksinya. */
@@ -378,15 +425,24 @@ export class OnlineScreen {
     return name;
   }
 
-  /** Membuka koneksi baru dan mengirim `firstMessage` begitu terbuka. */
+  /** Dari entry: membuka koneksi baru dan mengirim `firstMessage` begitu terbuka. */
   private connect(firstMessage: ClientMessage): void {
     if (this.phase !== "entry") {
       return;
     }
     this.disconnect();
-    const url = serverUrl(window.location, import.meta.env.VITE_SERVER_URL);
     this.showPhase("connecting");
     this.setStatus("Menghubungkan ke server...");
+    this.openConnection(firstMessage);
+  }
+
+  /**
+   * Membuka koneksi ke server room. Dipakai connect() dari entry, dan percobaan sambung
+   * ulang yang mempertahankan isi lobby dan slot selama menunggu.
+   */
+  private openConnection(firstMessage: ClientMessage): void {
+    this.connection?.close();
+    const url = serverUrl(window.location, import.meta.env.VITE_SERVER_URL);
     this.connection = new RoomConnection(
       url,
       {
@@ -402,18 +458,34 @@ export class OnlineScreen {
     switch (message.type) {
       case "joined":
         this.mySlot = message.slot;
+        saveSeat({ code: message.code, token: message.token });
         writeRoomCodeToUrl(message.code);
-        this.setStatus("");
+        this.stopReconnecting();
+        // Saat masuk lagi, "Masuk lagi ke room..." tetap tampil sampai pesan lobby
+        // menentukan layar berikutnya, supaya tidak ada kotak kosong sesaat.
+        if (this.phase !== "rejoining") {
+          this.setStatus("");
+        }
         return;
-      case "lobby":
+      case "lobby": {
+        const arriving = this.phase !== "lobby";
         this.lobby = message.lobby;
-        if (this.phase !== "lobby") {
+        if (arriving) {
           this.showPhase("lobby");
+          this.setStatus("");
+        }
+        if (arriving && message.lobby.playing) {
+          // Masuk lagi di tengah rangkaian ronde: server langsung mengirim roundStarted
+          // sesudah pesan ini. Lobby tidak digambar, supaya tidak muncul sekilas sebelum
+          // main.ts pindah ke tampilan ronde di frame berikutnya.
+          this.hideRoot();
+          return;
         }
         if (this.visible) {
           this.renderLobby(message.lobby);
         }
         return;
+      }
       case "left":
         this.returnToEntry("");
         return;
@@ -423,31 +495,89 @@ export class OnlineScreen {
       case "roundStarted":
       case "snapshot":
       case "roundOver":
+      case "seatControl":
         this.gameMessages.push(message);
+        return;
+      case "pong":
+        // Pong sudah ditangani RoomConnection dan tidak pernah sampai ke sini.
         return;
     }
   }
 
-  /** Penolakan saat masuk room mengembalikan pemain ke entry; penolakan di lobby cukup ditampilkan. */
+  /**
+   * Penolakan saat masuk room mengembalikan pemain ke entry; penolakan di lobby cukup
+   * ditampilkan. Kalau kursi lama sudah dilepas (seatExpired), kode roomnya tetap diisi di
+   * kolom kode supaya pemain bisa langsung gabung lagi sebagai pemain baru.
+   */
   private handleError(error: ErrorCode): void {
     if (this.phase === "lobby") {
       this.setStatus(ERROR_TEXT[error]);
       return;
     }
+    const code = loadSeat()?.code ?? "";
     this.returnToEntry(ERROR_TEXT[error]);
+    if (error === "seatExpired") {
+      this.codeInput.value = code;
+    }
   }
 
+  /**
+   * Koneksi tertutup tanpa kita minta. Kalau pemain sedang di room dan kursinya tersimpan,
+   * coba sambung lagi; selain itu kembali ke entry dengan penjelasan.
+   */
   private handleClose(everOpened: boolean, url: string): void {
     this.connection = null;
+    if ((this.phase === "lobby" || this.phase === "reconnecting") && loadSeat() !== null) {
+      this.scheduleReconnect();
+      return;
+    }
     const text = everOpened
       ? "Koneksi ke server putus."
       : `Tidak bisa terhubung ke server di ${url}. Sudah jalankan pnpm dev:server?`;
     this.returnToEntry(text);
   }
 
-  /** Kembali ke entry dengan pesan, menutup koneksi dan menghapus kode room dari URL. */
+  /**
+   * Menjadwalkan satu percobaan sambung ulang dengan jeda yang makin panjang: 0,5 s, 1 s,
+   * 2 s, lalu 4 s seterusnya. Kalau sudah RECONNECT_GIVE_UP_MS sejak koneksi putus,
+   * berhenti dan kembali ke entry.
+   */
+  private scheduleReconnect(): void {
+    const now = performance.now();
+    if (this.phase !== "reconnecting") {
+      this.showPhase("reconnecting");
+      this.reconnectAttempt = 0;
+      this.reconnectStartedMs = now;
+    }
+    const seat = loadSeat();
+    if (seat === null || now - this.reconnectStartedMs > RECONNECT_GIVE_UP_MS) {
+      this.returnToEntry("Koneksi ke server putus.");
+      return;
+    }
+    const delay = Math.min(RECONNECT_FIRST_DELAY_MS * 2 ** this.reconnectAttempt, RECONNECT_MAX_DELAY_MS);
+    this.reconnectAttempt += 1;
+    this.setStatus("Koneksi putus. Menyambung ulang...");
+    this.reconnectTimer = setTimeout(() => {
+      this.reconnectTimer = null;
+      this.openConnection({ type: "rejoinRoom", version: PROTOCOL_VERSION, code: seat.code, token: seat.token });
+    }, delay);
+  }
+
+  private stopReconnecting(): void {
+    if (this.reconnectTimer !== null) {
+      clearTimeout(this.reconnectTimer);
+      this.reconnectTimer = null;
+    }
+    this.reconnectAttempt = 0;
+  }
+
+  /**
+   * Kembali ke entry dengan pesan, menutup koneksi, menghapus kode room dari URL, dan
+   * melupakan kursi yang tersimpan (keluar room, atau sambung ulang sudah tidak mungkin).
+   */
   private returnToEntry(statusText: string): void {
     this.disconnect();
+    saveSeat(null);
     writeRoomCodeToUrl(null);
     this.showPhase("entry");
     this.setStatus(statusText);
@@ -541,8 +671,9 @@ export class OnlineScreen {
         .filter((tag) => tag !== "")
         .join(", ");
       // Host tidak menekan Siap: menekan Mulai sudah berarti siap.
-      const ready = member.ready || slot === lobby.hostSlot;
-      return { look: parseLook(member.look) ?? defaultLook(slot), name: member.name, tags, ready };
+      const ready = member.connected && (member.ready || slot === lobby.hostSlot);
+      const look = parseLook(member.look) ?? defaultLook(slot);
+      return { look, name: member.name, tags, ready, connected: member.connected };
     });
   }
 
@@ -566,14 +697,16 @@ export class OnlineScreen {
 
   private showPhase(phase: Phase): void {
     this.phase = phase;
-    this.entry.hidden = phase === "lobby";
-    this.lobbyView.hidden = phase !== "lobby";
+    // Selama menyambung ulang, lobby yang terakhir tetap terlihat.
+    const inRoom = phase === "lobby" || phase === "reconnecting";
+    this.entry.hidden = inRoom || phase === "rejoining";
+    this.lobbyView.hidden = !inRoom;
     // Di lobby, judul "Room KTPB7X" sudah menggantikan judul layar.
-    this.heading.hidden = phase === "lobby";
+    this.heading.hidden = inRoom;
     for (const control of this.entry.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) {
       control.disabled = phase === "connecting";
     }
-    if (phase !== "lobby") {
+    if (!inRoom) {
       this.releaseStage();
     }
   }
@@ -595,6 +728,7 @@ export class OnlineScreen {
   }
 
   private disconnect(): void {
+    this.stopReconnecting();
     this.connection?.close();
     this.connection = null;
     this.mySlot = null;
@@ -608,6 +742,10 @@ export class OnlineScreen {
  * atau null kalau sudah bisa. Ditampilkan di samping tombol supaya host tahu menunggu apa.
  */
 function startBlocker(lobby: LobbyState): string | null {
+  const away = lobby.members.filter((member) => !member.connected);
+  if (away.length > 0) {
+    return `Menunggu ${away.map((member) => member.name).join(", ")} tersambung lagi`;
+  }
   const waiting = lobby.members.filter((member) => member.slot !== lobby.hostSlot && !member.ready);
   if (waiting.length > 0) {
     return `Menunggu ${waiting.map((member) => member.name).join(", ")} siap`;

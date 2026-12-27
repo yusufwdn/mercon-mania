@@ -1,5 +1,5 @@
 import type { GameEvent, GameState, SeriesState } from "@mercon-mania/game";
-import { fromSnapshot, type RoundPlayer, type Snapshot } from "@mercon-mania/protocol";
+import { fromSnapshot, type RoundPlayer, type SeatControl, type Snapshot } from "@mercon-mania/protocol";
 import { ServerClock } from "./ServerClock";
 import { SnapshotBuffer, type SnapshotSample } from "./SnapshotBuffer";
 
@@ -26,7 +26,8 @@ export interface RoundStart {
  */
 export class OnlineMatch {
   readonly seed: number;
-  readonly players: readonly RoundPlayer[];
+  /** Pemain ronde ini. control-nya diperbarui setControl() saat pesan seatControl tiba. */
+  private readonly roundPlayers: RoundPlayer[];
   readonly you: number;
   /** Skor sebelum ronde ini; diganti skor baru saat roundOver tiba. */
   series: SeriesState;
@@ -35,7 +36,7 @@ export class OnlineMatch {
 
   constructor(start: RoundStart, nowMs: number) {
     this.seed = start.seed;
-    this.players = start.players;
+    this.roundPlayers = start.players.map((player) => ({ ...player }));
     this.you = start.you;
     this.series = start.series;
     const initial = fromSnapshot(start.snapshot);
@@ -51,13 +52,33 @@ export class OnlineMatch {
     return this.buffer.latest;
   }
 
-  /** Nama pemain untuk HUD dan layar hasil. Bot diberi tanda "(bot)". */
+  get players(): readonly RoundPlayer[] {
+    return this.roundPlayers;
+  }
+
+  /**
+   * Nama pemain untuk HUD dan layar hasil. Kursi bot diberi tanda "(bot)". Pemain yang
+   * terputus tetap memakai namanya sendiri; statusnya ditampilkan terpisah (noteOf).
+   */
   nameOf(playerId: number): string {
-    const player = this.players.find((candidate) => candidate.playerId === playerId);
+    const player = this.findPlayer(playerId);
     if (player === undefined) {
       return `P${playerId + 1}`;
     }
-    return player.bot ? `${player.name} (bot)` : player.name;
+    return player.control === "bot" ? `${player.name} (bot)` : player.name;
+  }
+
+  /** Keterangan tambahan untuk list pemain: "terputus" selama bot memegang kursi pemain itu. */
+  noteOf(playerId: number): string {
+    return this.findPlayer(playerId)?.control === "away" ? "terputus" : "";
+  }
+
+  /** Mencatat pengendali baru satu kursi dari pesan seatControl. */
+  setControl(playerId: number, control: SeatControl): void {
+    const player = this.findPlayer(playerId);
+    if (player !== undefined) {
+      player.control = control;
+    }
   }
 
   /** Mencatat snapshot yang baru tiba. */
@@ -69,5 +90,9 @@ export class OnlineMatch {
   /** State dan event untuk digambar pada waktu lokal `nowMs`. */
   frame(nowMs: number): SnapshotSample {
     return this.buffer.sample(this.clock.renderTick(nowMs));
+  }
+
+  private findPlayer(playerId: number): RoundPlayer | undefined {
+    return this.roundPlayers.find((candidate) => candidate.playerId === playerId);
   }
 }

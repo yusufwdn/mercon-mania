@@ -20,6 +20,7 @@ export interface NetDebugStats {
  *   Pada ping 200 ms sekitar 12-15 (60 input per detik x 0,2 detik ditambah antrean).
  * - koreksi: berapa snapshot yang posisinya beda dari prediksi sejak ronde mulai.
  *   Tanpa gangguan seharusnya hampir tidak bertambah saat berjalan lurus.
+ * - pengingat tombol K: memutus koneksi paksa untuk mencoba sambung ulang (langkah 4).
  */
 export class NetDebugPanel {
   private readonly root: HTMLElement;
@@ -52,6 +53,7 @@ export class NetDebugPanel {
       `menunggu    ${stats.pendingInputs} input`,
       `koreksi     ${stats.corrections}`,
       `lag buatan  ${simulated}`,
+      "K = putus paksa",
     ].join("\n");
   }
 }

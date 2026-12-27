@@ -96,12 +96,19 @@ export class Hud {
 
   /**
    * Menyiapkan HUD untuk ronde online: satu kotak statistik untuk pemain di perangkat ini
-   * (`you`), nama dari lobby, list pemain dengan skor rangkaian `wins`, kotak ping, dan
-   * teks bantuan tanpa tombol R (peta diganti server).
+   * (`you`), nama dari lobby, list pemain dengan skor rangkaian `wins` dan keterangan
+   * `noteOf` (misalnya "terputus"), kotak ping, dan teks bantuan tanpa tombol R (peta
+   * diganti server).
    */
-  startOnlineRound(roundText: string, you: number, nameOf: PlayerNamer, wins: readonly number[]): void {
+  startOnlineRound(
+    roundText: string,
+    you: number,
+    nameOf: PlayerNamer,
+    wins: readonly number[],
+    noteOf: (playerId: number) => string,
+  ): void {
     this.setPlayers(roundText, [you], nameOf);
-    this.listContext = { nameOf, localIds: [you], wins };
+    this.listContext = { nameOf, localIds: [you], wins, noteOf };
     this.playerList.reset();
     this.ping.hidden = false;
     this.helpText = "W A S D atau panah + Spasi atau Enter  |  V = kamera  |  Esc = keluar room";

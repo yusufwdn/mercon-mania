@@ -9,6 +9,12 @@
 
 /** Jeda antar ping. 2 detik cukup untuk HUD dan hampir tidak menambah lalu lintas. */
 export const PING_INTERVAL_MS = 2000;
+/**
+ * Koneksi dianggap putus kalau tidak ada pong selama ini (keputusan langkah 4 5A): tiga
+ * jeda ping. Satu atau dua pong yang tersendat belum dianggap putus. Simulasi ?lag=
+ * paling lambat sekitar 3 detik bolak-balik, jadi masih aman di bawah batas ini.
+ */
+export const PONG_TIMEOUT_MS = 6000;
 /** Seberapa kuat satu ukuran baru menggeser rata-rata (0-1). */
 const PING_SMOOTHING = 0.3;
 /** Batas warna ping di HUD, dalam milidetik. */

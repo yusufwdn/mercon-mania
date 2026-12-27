@@ -1,4 +1,11 @@
-import { mapConfigById, seriesChampion, type GameEvent, type GameState, type RoundResult } from "@mercon-mania/game";
+import {
+  mapConfigById,
+  seriesChampion,
+  TICKS_PER_SECOND,
+  type GameEvent,
+  type GameState,
+  type RoundResult,
+} from "@mercon-mania/game";
 import type { AudioDirector } from "../audio/AudioDirector";
 import { parseLook, randomLook } from "../character/look";
 import type { KeyboardInput } from "../input/KeyboardInput";
@@ -55,6 +62,11 @@ interface DrawFrame {
  *
  * Berbeda dengan mode lokal, tidak ada tombol lanjut di layar hasil: server yang
  * memulai ronde berikutnya setelah jeda, dan layar hasil hanya menghitung mundur.
+ *
+ * Selama koneksi putus dan OnlineScreen menyambung ulang, arena tetap digambar dari
+ * snapshot terakhir, input tidak dikirim, dan pemberitahuan "Menyambung ulang" tampil.
+ * Setelah tersambung, server mengirim roundStarted berisi state sekarang, dan ronde
+ * dibangun ulang dari situ (startRound) seperti ronde baru.
  */
 export class OnlineRoundController {
   private match: OnlineMatch | null = null;
@@ -67,6 +79,8 @@ export class OnlineRoundController {
    */
   private nextSeq = 1;
   private readonly debugPanel: NetDebugPanel | null;
+  /** Pemberitahuan di tengah layar selama koneksi putus. */
+  private readonly reconnectNotice: HTMLElement;
   /** Waktu frame saat event roundEnded dilepas buffer, null selama ronde berjalan. */
   private roundEndedAtMs: number | null = null;
   /** Waktu pesan roundOver tiba dan detik hitung mundurnya. */
@@ -75,6 +89,19 @@ export class OnlineRoundController {
 
   constructor(private readonly deps: OnlineRoundDeps) {
     this.debugPanel = deps.net.debug ? new NetDebugPanel(document.body, deps.net) : null;
+    this.reconnectNotice = document.createElement("div");
+    this.reconnectNotice.className = "reconnect-notice";
+    this.reconnectNotice.textContent = "Koneksi putus. Menyambung ulang...";
+    this.reconnectNotice.hidden = true;
+    document.body.append(this.reconnectNotice);
+    if (deps.net.debug) {
+      // K = putuskan koneksi paksa, untuk mencoba sambung ulang tanpa mencabut WiFi.
+      window.addEventListener("keydown", (event) => {
+        if (event.code === "KeyK" && !event.repeat && this.match !== null) {
+          deps.online.simulateConnectionDrop();
+        }
+      });
+    }
   }
 
   /** Ronde online sedang ditampilkan. */
@@ -107,6 +134,9 @@ export class OnlineRoundController {
           this.roundOverAtMs = timeMs;
           this.secondsUntilNext = message.secondsUntilNext;
           break;
+        case "seatControl":
+          this.match?.setControl(message.playerId, message.control);
+          break;
       }
     }
     return started;
@@ -119,7 +149,11 @@ export class OnlineRoundController {
       return;
     }
     const ticks = this.pacer.advance(timeMs);
-    for (let i = 0; i < ticks; i++) {
+    const reconnecting = this.deps.online.isReconnecting;
+    this.reconnectNotice.hidden = !reconnecting;
+    // Selama menyambung ulang tidak ada input yang bisa sampai ke server, jadi karakter
+    // sendiri juga tidak ditebak maju supaya tidak berjalan sendirian lalu ditarik balik.
+    for (let i = 0; i < ticks && !reconnecting; i++) {
       this.runLocalTick(match, timeMs);
     }
     const sample = match.frame(timeMs);
@@ -142,6 +176,7 @@ export class OnlineRoundController {
     this.match = null;
     this.predictor = null;
     this.debugPanel?.setVisible(false);
+    this.reconnectNotice.hidden = true;
     this.deps.hud.setVisible(false);
     this.deps.banner.hide();
     this.deps.overlay.hide();
@@ -164,12 +199,26 @@ export class OnlineRoundController {
     const isThr = state.mode === "thr";
     const place = isThr ? `${mapName}  |  THR` : mapName;
     hud.setVisible(true);
-    hud.startOnlineRound(`${roundLabel(match.series)}  |  ${place}`, match.you, (id) => match.nameOf(id), match.series.wins);
-    const hazard = state.hazard;
-    const subtitle = [isThr ? THR_INTRO : "", hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro]
-      .filter((text) => text !== "")
-      .join(". ");
-    banner.show(mapName, subtitle, timeMs, BANNER_MS);
+    hud.startOnlineRound(
+      `${roundLabel(match.series)}  |  ${place}`,
+      match.you,
+      (id) => match.nameOf(id),
+      match.series.wins,
+      (id) => match.noteOf(id),
+    );
+    if (state.phase === "ended") {
+      // Masuk lagi saat jeda antar ronde: event roundEnded sudah lewat, jadi layar hasil
+      // langsung ditampilkan tanpa menunggu animasi gosong.
+      this.roundEndedAtMs = timeMs - RESULT_DELAY_MS;
+    }
+    // Banner nama peta hanya di awal ronde, bukan saat masuk lagi di tengah ronde.
+    if (state.tick < TICKS_PER_SECOND) {
+      const hazard = state.hazard;
+      const subtitle = [isThr ? THR_INTRO : "", hazard === null ? "" : HAZARD_TEXT[hazard.kind].intro]
+        .filter((text) => text !== "")
+        .join(". ");
+      banner.show(mapName, subtitle, timeMs, BANNER_MS);
+    }
   }
 
   /**

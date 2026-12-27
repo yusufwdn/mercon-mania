@@ -41,6 +41,12 @@ describe("buildPlayerListRows", () => {
     expect(rows.map((row) => row.envelopes)).toEqual([7, 3, 3]);
   });
 
+  it("adds a note such as a dropped connection next to the status", () => {
+    const state = stateWith("survival", [{ status: "burned" }, {}]);
+    const rows = buildPlayerListRows(state, { ...context, noteOf: () => "terputus" });
+    expect(rows.map((row) => row.detail)).toEqual(["gosong, terputus", "terputus"]);
+  });
+
   it("shows the respawn countdown for a burned THR player", () => {
     const state = stateWith("thr", [{ status: "burned", riseTicks: 100 }, {}]);
     const rows = buildPlayerListRows(state, { ...context, wins: [] });

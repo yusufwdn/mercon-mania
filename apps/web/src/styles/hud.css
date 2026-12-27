@@ -282,6 +282,27 @@
   display: none;
 }
 
+/* Pemberitahuan selama koneksi putus di ronde online (OnlineRoundController.ts). */
+.reconnect-notice {
+  position: fixed;
+  top: 40%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  z-index: 30;
+  padding: 14px 28px;
+  border: 2px solid var(--warn);
+  border-radius: 14px;
+  background: rgba(27, 18, 32, 0.9);
+  color: var(--warn);
+  font-size: 18px;
+  font-weight: 700;
+  pointer-events: none;
+}
+
+.reconnect-notice[hidden] {
+  display: none;
+}
+
 /* Panel ?netdebug=1 di ronde online (NetDebugPanel.ts). */
 .net-debug {
   position: fixed;

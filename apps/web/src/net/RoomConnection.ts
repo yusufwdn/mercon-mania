@@ -1,6 +1,6 @@
 import { parseServerMessage, type ClientMessage, type ServerMessage } from "@mercon-mania/protocol";
 import { DelayLine, type NetOptions } from "./netOptions";
-import { PING_INTERVAL_MS, PingMeter } from "./PingMeter";
+import { PING_INTERVAL_MS, PingMeter, PONG_TIMEOUT_MS } from "./PingMeter";
 
 /** Yang perlu diketahui pemakai RoomConnection tentang koneksinya. */
 export interface RoomConnectionHandlers {
@@ -32,6 +32,11 @@ export interface RoomConnectionHandlers {
  * Selama terbuka, koneksi juga mengirim ping setiap 2 detik dan mencatat pong-nya di
  * PingMeter (lihat pingMs). Pong tidak diteruskan ke onMessage, karena hanya dipakai di
  * sini. Ping ikut ditahan DelayLine, jadi ?lag=200 terlihat sebagai ping sekitar 200 ms.
+ *
+ * Pong juga dipakai untuk mendeteksi koneksi yang mati diam-diam (keputusan langkah 4
+ * 5A). WiFi yang putus sering tidak membuat browser menutup WebSocket sampai puluhan
+ * detik. Kalau PONG_TIMEOUT_MS tidak ada pong sama sekali, koneksi dianggap putus:
+ * socket ditutup dan onClose(true) dipanggil, sehingga OnlineScreen bisa menyambung ulang.
  */
 export class RoomConnection {
   private readonly socket: WebSocket;
@@ -42,6 +47,8 @@ export class RoomConnection {
   private readonly pingMeter = new PingMeter();
   /** Timer pengirim ping, null sebelum terbuka dan setelah tertutup. */
   private pingTimer: ReturnType<typeof setInterval> | null = null;
+  /** Jam (performance.now) saat pong terakhir tiba, atau saat koneksi terbuka. */
+  private lastPongMs = 0;
 
   constructor(
     url: string,
@@ -76,6 +83,14 @@ export class RoomConnection {
     });
   }
 
+  /**
+   * Memutus koneksi seolah-olah jaringan putus: onClose(true) tetap dipanggil, berbeda
+   * dengan close(). Dipakai tombol K di panel ?netdebug=1 untuk mencoba sambung ulang.
+   */
+  simulateDrop(): void {
+    this.abandon();
+  }
+
   /** Ping rata-rata ke server dalam milidetik, null kalau belum ada pong yang tiba. */
   get pingMs(): number | null {
     return this.pingMeter.pingMs;
@@ -99,14 +114,38 @@ export class RoomConnection {
     });
   }
 
-  /** Mengirim ping pertama sekarang, lalu satu lagi setiap PING_INTERVAL_MS. */
+  /**
+   * Mengirim ping pertama sekarang, lalu satu lagi setiap PING_INTERVAL_MS. Setiap kali,
+   * diperiksa juga apakah pong terakhir sudah terlalu lama (lihat keterangan kelas).
+   */
   private startPinging(): void {
     if (this.closedByUs || this.pingTimer !== null) {
       return;
     }
-    const ping = (): void => this.send({ type: "ping", sentAt: performance.now() });
+    this.lastPongMs = performance.now();
+    const ping = (): void => {
+      const now = performance.now();
+      if (now - this.lastPongMs > PONG_TIMEOUT_MS) {
+        this.abandon();
+        return;
+      }
+      this.send({ type: "ping", sentAt: now });
+    };
     ping();
     this.pingTimer = setInterval(ping, PING_INTERVAL_MS);
+  }
+
+  /**
+   * Menyerah pada koneksi ini: berhenti mendengarkan socket, menutupnya, lalu langsung
+   * memanggil onClose(true). Tidak menunggu event "close" dari browser, karena pada
+   * jaringan yang putus event itu bisa baru datang puluhan detik kemudian.
+   */
+  private abandon(): void {
+    if (this.closedByUs) {
+      return;
+    }
+    this.close();
+    this.handlers.onClose(true);
   }
 
   private stopPinging(): void {
@@ -131,7 +170,11 @@ export class RoomConnection {
     }
     if (message.type === "pong") {
       // Jam dibaca saat pong benar-benar diserahkan (setelah simulasi lag), bukan saat tiba.
-      this.deliver(() => this.pingMeter.record(message.sentAt, performance.now()));
+      this.deliver(() => {
+        const now = performance.now();
+        this.lastPongMs = now;
+        this.pingMeter.record(message.sentAt, now);
+      });
       return;
     }
     this.deliver(() => this.handlers.onMessage(message));

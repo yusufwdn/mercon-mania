@@ -21,14 +21,16 @@ export interface PlayerListRow {
 }
 
 /**
- * Bahan list pemain yang tetap selama satu ronde: pemberi nama, id pemain di perangkat
- * ini, dan skor rangkaian saat ronde dimulai (wins[i] untuk pemain id i, kosong kalau
- * tidak ada rangkaian).
+ * Bahan list pemain selama satu ronde: pemberi nama, id pemain di perangkat ini, skor
+ * rangkaian saat ronde dimulai (wins[i] untuk pemain id i, kosong kalau tidak ada
+ * rangkaian), dan keterangan tambahan per pemain (ronde online: "terputus"). Fungsi
+ * nameOf dan noteOf dipanggil setiap frame, jadi perubahan di tengah ronde ikut tampil.
  */
 export interface PlayerListContext {
   nameOf: PlayerNamer;
   localIds: readonly number[];
   wins: readonly number[];
+  noteOf?: (playerId: number) => string;
 }
 
 /**
@@ -48,7 +50,7 @@ export function buildPlayerListRows(state: GameState, context: PlayerListContext
     playerId: player.id,
     name: context.nameOf(player.id),
     status: player.status,
-    detail: describeStatus(player.status, player.riseTicks, isThr),
+    detail: joinDetails(describeStatus(player.status, player.riseTicks, isThr), context.noteOf?.(player.id) ?? ""),
     envelopes: isThr ? player.envelopes : null,
     wins: context.wins[player.id] ?? 0,
     isLocal: context.localIds.includes(player.id),
@@ -57,6 +59,11 @@ export function buildPlayerListRows(state: GameState, context: PlayerListContext
     rows.sort((a, b) => (b.envelopes ?? 0) - (a.envelopes ?? 0));
   }
   return rows;
+}
+
+/** Menggabungkan status dan keterangan, misalnya "gosong" + "terputus" -> "gosong, terputus". */
+function joinDetails(status: string, note: string): string {
+  return [status, note].filter((text) => text !== "").join(", ");
 }
 
 /**
