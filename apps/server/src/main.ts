@@ -5,6 +5,7 @@ import { performance } from "node:perf_hooks";
 import { fileURLToPath } from "node:url";
 import { MAX_CLIENT_MESSAGE_BYTES, type ServerMessage } from "@mercon-mania/protocol";
 import { WebSocket, WebSocketServer } from "ws";
+import { MessageEncoder } from "./MessageEncoder";
 import type { ClientConnection } from "./Room";
 import { RoomServer } from "./RoomServer";
 import { createWebHandler, sendText } from "./webFiles";
@@ -32,13 +33,13 @@ const HEARTBEAT_MS = 3_000;
 /** Jeda jam ronde. Lebih rapat dari 1 tick (16,7 ms) supaya tick berjalan merata. */
 const ADVANCE_MS = 4;
 /**
- * Kompresi WebSocket (permessage-deflate). Snapshot JSON rata-rata 3,5 KB, tapi snapshot
- * yang berurutan hampir sama. Dengan "context takeover" (bawaan ws) kompresor mengingat
- * pesan sebelumnya, jadi yang terkirim hanya sekitar 140 byte per snapshot. Ini memangkas
- * biaya bandwidth hosting sekitar 25 kali. Pesan di bawah 256 byte (pong, input) tidak
- * dikompres karena hematnya tidak sebanding dengan kerjanya.
+ * Kompresi bawaan WebSocket (permessage-deflate) sengaja dimatikan. Pesan server sudah
+ * dikompres sendiri oleh MessageEncoder (snapshot 3,5 KB -> sekitar 140 byte), karena
+ * kompresi bawaan disepakati di jabat tangan dan dibuang oleh proxy Cloudflare di depan
+ * Render. Kalau keduanya menyala (misalnya saat dev tanpa proxy), data yang sudah
+ * terkompres dikompres ulang tanpa hasil. Lihat docs/notes/websocket-compression.md.
  */
-const COMPRESSION = { threshold: 256 };
+const BUILT_IN_COMPRESSION = false;
 /** Folder hasil `pnpm build` web, relatif terhadap file ini (apps/server/src -> apps/web/dist). */
 const WEB_DIST = fileURLToPath(new URL("../../web/dist/", import.meta.url));
 
@@ -53,14 +54,19 @@ const httpServer = createServer(handleHttp);
 const server = new WebSocketServer({
   server: httpServer,
   maxPayload: MAX_CLIENT_MESSAGE_BYTES,
-  perMessageDeflate: COMPRESSION,
+  perMessageDeflate: BUILT_IN_COMPRESSION,
 });
 /** Koneksi yang sudah menjawab ping terakhir. */
 const aliveSockets = new WeakSet<WebSocket>();
 let nextClientId = 1;
 
 server.on("connection", (socket) => {
-  const client = wrapSocket(socket, nextClientId++);
+  const encoder = new MessageEncoder((bytes) => {
+    if (socket.readyState === WebSocket.OPEN) {
+      socket.send(bytes);
+    }
+  });
+  const client = wrapSocket(socket, encoder, nextClientId++);
   aliveSockets.add(socket);
   socket.on("pong", () => aliveSockets.add(socket));
   socket.on("message", (data, isBinary) => {
@@ -70,7 +76,10 @@ server.on("connection", (socket) => {
     }
     handleSafely(() => rooms.handleMessage(client, data.toString()));
   });
-  socket.on("close", () => handleSafely(() => rooms.handleDisconnect(client)));
+  socket.on("close", () => {
+    encoder.close();
+    handleSafely(() => rooms.handleDisconnect(client));
+  });
   socket.on("error", (error) => console.warn(`Client ${client.id} socket error:`, error.message));
 });
 
@@ -117,13 +126,17 @@ function handleHttp(request: IncomingMessage, response: ServerResponse): void {
   webHandler(request, response);
 }
 
-/** Membungkus WebSocket menjadi ClientConnection. Pesan ke koneksi yang sudah tertutup dibuang. */
-function wrapSocket(socket: WebSocket, id: number): ClientConnection {
+/**
+ * Membungkus WebSocket menjadi ClientConnection. Pesan diubah ke JSON lalu dimasukkan ke
+ * aliran kompresi koneksi itu; encoder yang mengirim byte hasilnya sebagai frame biner.
+ * Pesan ke koneksi yang sudah tertutup dibuang.
+ */
+function wrapSocket(socket: WebSocket, encoder: MessageEncoder, id: number): ClientConnection {
   return {
     id,
     send(message: ServerMessage): void {
       if (socket.readyState === WebSocket.OPEN) {
-        socket.send(JSON.stringify(message));
+        encoder.write(JSON.stringify(message));
       }
     },
   };
