@@ -13,7 +13,7 @@ export {
   tileIndex,
 } from "./map";
 export type { GameMap, MapConfig, MapId, TileKind, TilePos } from "./map";
-export { FLAME_TICKS, FUSE_TICKS } from "./bombs";
+export { FLAME_TICKS, FUSE_TICKS, tryPlaceBomb } from "./bombs";
 export {
   activeTicks,
   BLACKOUT_TICKS,
@@ -49,6 +49,7 @@ export {
   isAlive,
 } from "./pocong";
 export { CORNER_TOLERANCE_UNITS } from "./movement";
+export { bombTileIndices, stepPlayerMovement } from "./playerStep";
 export { ENVELOPE_CHANCE, INVULNERABLE_TICKS, RESPAWN_TICKS, SPILL_RADIUS } from "./thr";
 export { SLIDE_TICKS_PER_TILE } from "./kick";
 export {

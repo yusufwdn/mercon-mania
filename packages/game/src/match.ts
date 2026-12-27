@@ -3,15 +3,13 @@ import {
   applyMotorcade,
   createHazard,
   fizzleFloodedBombs,
-  isRowFlooded,
   updateHazard,
-  type HazardState,
 } from "./hazards";
-import { generateMap, tileIndex, type GameMap, type MapConfig, type TilePos } from "./map";
+import { generateMap, type GameMap, type MapConfig, type TilePos } from "./map";
 import { applyKicks, slideBombs } from "./kick";
-import { movePlayer } from "./movement";
+import { bombTileIndices, stepPlayerMovement } from "./playerStep";
 import { updateThrows } from "./throws";
-import { advancePocongTimers, burnPlayer, CABE_RAWIT_COOLDOWN_TICKS, canAct, isAlive } from "./pocong";
+import { advancePocongTimers, burnPlayer, CABE_RAWIT_COOLDOWN_TICKS, isAlive } from "./pocong";
 import { collectPowerUps, POWER_UP_DROP_CHANCE, rollHiddenPowerUps, updatePowerUps } from "./powerups";
 import { Rng } from "./rng";
 import {
@@ -42,7 +40,6 @@ import {
   TICKS_PER_SECOND,
   tileCenterUnits,
   tilesPerSecondToUnitsPerTick,
-  unitsToTile,
 } from "./units";
 
 /** Statistik awal pemain (docs/design/game-design.md Bagian 4.2). */
@@ -209,9 +206,7 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
   // Langkah 1.
   const bombTiles = bombTileIndices(state.map.width, state.bombs);
   const movedPlayers = timedPlayers.map((player, index) =>
-    canAct(player)
-      ? moveWithTide(player, inputFor(index).move, state.map, bombTiles, hazard, nextTick)
-      : player,
+    stepPlayerMovement(player, inputFor(index).move, state.map, bombTiles, hazard, nextTick),
   );
   const kicks = applyKicks(
     state.map,
@@ -328,26 +323,6 @@ function advanceTimers(state: GameState, player: PlayerState, events: GameEvent[
 }
 
 /**
- * Menggerakkan pemain, dengan kecepatan setengah kalau barisnya tergenang air pasang.
- * Kecepatan asli dikembalikan setelah bergerak, karena air hanya memperlambat selama
- * pemain berada di dalamnya.
- */
-function moveWithTide(
-  player: PlayerState,
-  move: PlayerInput["move"],
-  map: GameMap,
-  bombTiles: ReadonlySet<number>,
-  hazard: HazardState | null,
-  tickNumber: number,
-): PlayerState {
-  if (!isRowFlooded(hazard, map, tickNumber, unitsToTile(player.y))) {
-    return movePlayer(player, move, map, bombTiles);
-  }
-  const moved = movePlayer({ ...player, speed: Math.floor(player.speed / 2) }, move, map, bombTiles);
-  return { ...moved, speed: player.speed };
-}
-
-/**
  * Tick setelah ronde berakhir: mercon, api, kardus, dan power-up tetap berjalan supaya
  * arena tidak membeku di belakang layar hasil. Pemain tidak diproses sama sekali, jadi
  * hasil yang sudah dikunci tidak bisa berubah.
@@ -461,7 +436,3 @@ function checkRoundEnd(
   return null;
 }
 
-/** Himpunan indeks petak yang berisi mercon, untuk pengecekan halangan saat bergerak. */
-function bombTileIndices(mapWidth: number, bombs: readonly BombState[]): Set<number> {
-  return new Set(bombs.map((bomb) => tileIndex(mapWidth, bomb.tileX, bomb.tileY)));
-}
