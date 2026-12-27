@@ -16,5 +16,7 @@ services:
     dockerContext: .
     # Render baru mengalihkan lalu lintas ke versi baru setelah /health menjawab 200.
     healthCheckPath: /health
-    # Setiap push ke branch yang terhubung langsung dideploy.
-    autoDeployTrigger: commit
+    # Deploy dipicu workflow GitHub Actions (.github/workflows/ci.yml) lewat deploy hook,
+    # setelah typecheck, test, dan build lolos. Deploy otomatis Render dimatikan supaya satu
+    # push tidak dideploy dua kali kalau suatu saat repo dihubungkan lewat akun GitHub.
+    autoDeployTrigger: "off"
