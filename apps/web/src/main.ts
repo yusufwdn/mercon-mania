@@ -15,6 +15,8 @@ import { AudioDirector } from "./audio/AudioDirector";
 import { randomLook } from "./character/look";
 import { loadLook } from "./character/lookStorage";
 import { KeyboardInput } from "./input/KeyboardInput";
+import { LocalInput } from "./input/LocalInput";
+import { TouchInput } from "./input/TouchInput";
 import { MatchRunner } from "./match/MatchRunner";
 import { loadCameraMode, nextCameraMode, saveCameraMode } from "./render/cameraMode";
 import { GameView, type PlayerAppearance } from "./render/GameView";
@@ -37,7 +39,7 @@ import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
 
 // Titik masuk aplikasi web. Tugasnya hanya merangkai: memilih layar yang aktif, membuat
-// ronde dari seed, membaca keyboard dan bot, menjalankan game loop, dan meneruskan state
+// ronde dari seed, membaca input (keyboard dan layar sentuh) dan bot, menjalankan game loop, dan meneruskan state
 // ke GameView, HUD, layar hasil, dan suara. Aturan game dan otak bot ada di
 // @mercon-mania/game, detail Three.js ada di GameView.
 //
@@ -112,8 +114,10 @@ const customize = new CustomizeScreen(document.body);
 const netOptions = readNetOptions(window.location.search);
 const online = new OnlineScreen(document.body, netOptions);
 const keyboard = new KeyboardInput(window);
+const touch = new TouchInput(document.body, window);
+const input = new LocalInput(keyboard, touch);
 const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
-const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, keyboard, online, net: netOptions });
+const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, input, online, net: netOptions });
 
 const seedFromUrl = readSeedFromUrl();
 if (seedFromUrl !== null) {
@@ -134,6 +138,7 @@ if (roomFromUrl !== null) {
 view.resize();
 view.start((timeMs) => {
   handleScreenRequests();
+  touch.setRoundActive(mode === "playing" || mode === "onlinePlaying");
   if (handleOnlineFrame(timeMs)) {
     return;
   }
@@ -383,7 +388,7 @@ function startMatch(seed: number, humans: number): GameState {
     .map((player) => new Bot(player.id, settings.botDifficulty, seed));
   view.showMatch(state, buildAppearances(state, seed), seed);
   overlay.hide();
-  keyboard.clearPresses();
+  input.clearPresses();
   roundEndedAtMs = null;
   return state;
 }
@@ -437,12 +442,13 @@ function restartBackdropWhenDone(timeMs: number): void {
 }
 
 /**
- * Input untuk semua pemain, urut id: pemain keyboard di depan, lalu bot.
+ * Input untuk semua pemain, urut id: pemain keyboard di depan (pemain 1 juga menerima
+ * kontrol sentuh, LocalInput.ts), lalu bot.
  * Dipanggil MatchRunner tepat sebelum setiap tick, jadi runner.current di sini adalah
  * state yang akan dimajukan tick berikutnya, dan bot memutuskan dari state itu.
  */
 function collectInputs(): PlayerInput[] {
-  const humanInputs = keyboard.getInputs().slice(0, matchHumans);
+  const humanInputs = input.getInputs().slice(0, matchHumans);
   const botInputs = bots.map((bot) => bot.decide(runner.current));
   return [...humanInputs, ...botInputs];
 }
