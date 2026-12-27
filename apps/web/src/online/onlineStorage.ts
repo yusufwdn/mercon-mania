@@ -1,7 +1,7 @@
 import { MAX_NAME_LENGTH, MAX_SEAT_TOKEN_LENGTH, normalizeRoomCode } from "@mercon-mania/protocol";
 
 // Data kecil untuk mode online yang disimpan di browser: nama pemain (localStorage,
-// supaya tidak perlu mengetik ulang), kode room di URL (?room=KTPB, supaya link
+// supaya tidak perlu mengetik ulang), kode room di URL (?room=KTPB7X, supaya link
 // undangan dan refresh langsung membuka room yang sama), dan kursi terakhir
 // (sessionStorage, untuk masuk lagi setelah koneksi putus atau F5).
 

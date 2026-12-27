@@ -1,6 +1,6 @@
 # Mercon Mania: Game Design Document
 
-Status: Draft v4 (2026-12-26), tampilan 3D, peta, bahaya arena, dan mode THR v0.4
+Status: Draft v5 (2026-12-27), tampilan 3D, peta, bahaya arena, mode THR v0.4, dan main online v0.5
 
 Dokumen ini adalah sumber kebenaran untuk aturan dan konten game. Keputusan teknis
 (stack, arsitektur) dicatat terpisah di `docs/decisions/`. Daftar aset yang harus
@@ -15,8 +15,8 @@ Bertahan Hidup pemain tersisa terakhir menang; di mode THR pemegang amplop THR t
 saat waktu habis yang menang.
 
 - Genre: party game arena maze, real-time.
-- Platform: browser di laptop/PC (keyboard dan gamepad). Kontrol layar sentuh untuk HP
-  menyusul (v0.6).
+- Platform: browser di laptop/PC (keyboard). Gamepad direncanakan tetapi belum dibuat.
+  Kontrol layar sentuh untuk HP menyusul (v0.6).
 - Durasi ronde: 3, 4, atau 5 menit (bisa diatur).
 - Nada: konyol dan chaos, aman untuk semua umur. Tidak ada darah, kena ledakan
   menghasilkan efek gosong kartun.
@@ -35,11 +35,13 @@ saat waktu habis yang menang.
 ## 3. Pemain dan kontrol
 
 - Jumlah pemain per ronde: 2 sampai 8. Slot kosong bisa diisi bot.
-- Mode lokal (v0.1 sampai v0.4): 1-2 pemain di satu keyboard, ditambah gamepad
-  (sampai 4 manusia), sisanya bot.
-- Mode online (v0.5): sampai 8 manusia, masing-masing di perangkatnya sendiri.
+- Mode lokal (v0.1 sampai v0.4): 1-2 pemain di satu keyboard, sisanya bot. Gamepad
+  (sampai 4 manusia) direncanakan tetapi belum dibuat.
+- Mode online (v0.5): sampai 8 manusia, satu orang per perangkat. Slot kosong diisi bot
+  kalau host memilih Diisi bot. Di perangkat sendiri, kedua set tombol keyboard bisa
+  dipakai.
 
-| Aksi | Pemain 1 | Pemain 2 | Gamepad |
+| Aksi | Pemain 1 | Pemain 2 | Gamepad (belum dibuat) |
 |---|---|---|---|
 | Gerak | W A S D | Panah | Stik kiri / D-pad |
 | Taruh mercon | Spasi | Enter | Tombol A |
@@ -58,10 +60,26 @@ Layar judul --Main (Enter)--> Ronde --hasil + skor--> Ronde berikutnya ... --> J
    |   |                       Esc                       Spasi: rangkaian baru |
    |   +------------------------+----------------------------------------------+
    |
+   +-- Main online (O)   v0.5, lihat di bawah
    +-- Atur ronde (S)    Bagian 10
    +-- Cara main (H)     tujuan, tombol, power-up, tingkat mercon, twist, aturan juara
    +-- Ganti baju (C)    Bagian 6
 ```
+
+Alur main online (v0.5):
+
+```
+Main online --Bikin room--> Lobby (kode 6 karakter, link ?room=KODE) --host Mulai-->
+   |                          ^   anggota: nama, baju, Siap             Ronde ... Juara
+   +--ketik kode, Gabung------+                                            |
+                              +-------- kembali ke lobby setelah juara ----+
+```
+
+Host mengatur pengaturan ronde di lobby (Bagian 10). Layar hasil online tidak punya
+tombol lanjut: ronde berikutnya mulai sendiri setelah 8 detik. Pemain yang koneksinya
+putus dimainkan bot sementara dan bisa masuk lagi ke ronde yang sama.
+
+Tombol V selama ronde (lokal dan online) mengganti kamera: miring atau tepat dari atas.
 
 Di belakang menu, arena tetap berjalan dengan bot sebagai tontonan. Layar hasil:
 Spasi atau Enter untuk lanjut, Esc kembali ke menu (skor rangkaian dibuang). R saat
@@ -309,7 +327,7 @@ Sejak v0.2:
 - Warna atasan, bawahan, dan kerudung dipilih dari palet tetap 12 warna yang tetap
   terbaca di bawah cahaya malam arena, bukan color picker bebas.
 - Pemain dikenali dari penanda, bukan dari baju: cincin berwarna slot di bawah kaki dan
-  label di atas kepala ("P1" di mode lokal, username di mode online). Warna slot sama
+  label di atas kepala ("P1" di mode lokal, nama pemain di mode online). Warna slot sama
   dengan warna di HUD. Alasannya di `docs/decisions/ADR-0009-player-slot-markers.md`.
 - Pilihan pemain keyboard disimpan di browser. Bot memakai baju acak dari seed ronde.
 - Di luar tembok arena ada kampung: gang, rumah, lampu hias, dan penonton dengan
@@ -414,8 +432,8 @@ Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?b
 | v0.2 | Layar judul, kustomisasi karakter, penanda slot, jalur aset tekstur (cadangan canvas), kampung dan penonton di luar arena |
 | v0.3 | Pocong, Sandal Jepit, Lemparan Penonton, tingkat mercon, layar Atur ronde dan Cara main, skor antar ronde |
 | v0.4 | Peta Lapangan dan Pinggir Kali, bahaya arena ketiga peta, mode THR |
-| Tahap seni | Aset Google Flow sekaligus: tekstur arena, genteng, motif kain, panorama layar judul, partikel, ikon, logo, musik. Tidak terikat versi, dikerjakan paling lambat sebelum v0.5 |
-| v0.5 | Online: room, kode join, sampai 8 pemain |
+| Tahap seni | Aset Google Flow sekaligus: tekstur arena, genteng, motif kain, panorama layar judul, partikel, ikon, logo, musik. Tidak terikat versi. Online dikerjakan lebih dulu (keputusan v0.5), aset menyusul paling lambat sebelum rilis publik |
+| v0.5 | Online: room, kode join 6 karakter, sampai 8 pemain, prediksi gerak, sambung ulang, daftar pemain dan ping, mode kamera, deploy |
 | v0.6 | Kontrol layar sentuh untuk HP, jenis mercon |
 
 ## 13. Pertanyaan terbuka
@@ -427,4 +445,4 @@ Diputuskan saat fase yang bersangkutan dimulai.
 | Angka toleransi corner sliding yang paling enak dirasakan (acuan awal 0,4 petak) | v0.1, saat playtest gerak |
 | Perlu siluet untuk pemain yang tertutup blok, atau sudut kamera dan tinggi blok sudah cukup | v0.1, saat playtest gerak |
 | Bentuk rambut dari bentuk dasar (cepak, keriting, dan lain-lain) yang tetap terbaca dari jauh | v0.2 |
-| Backend online dan teknik sinkronisasi (prediksi, interpolasi) | v0.5 |
+| Backend online dan teknik sinkronisasi (prediksi, interpolasi) | Terjawab di v0.5: ADR-0015 sampai ADR-0019 |

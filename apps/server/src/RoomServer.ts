@@ -253,7 +253,7 @@ export class RoomServer {
   }
 
   /**
-   * Kode room acak yang belum dipakai. Dengan 234.256 kemungkinan kode, tabrakan jarang
+   * Kode room acak yang belum dipakai. Dengan 729.000.000 kemungkinan kode, tabrakan jarang
    * sekali; batas percobaan hanya pengaman supaya tidak berputar selamanya.
    */
   private createUnusedCode(): string {

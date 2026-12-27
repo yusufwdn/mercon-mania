@@ -36,7 +36,7 @@ export function serverUrl(location: PageLocation, configured: string | undefined
 }
 
 /**
- * Link undangan room untuk dibagikan, misalnya http://localhost:5173/?room=KTPB.
+ * Link undangan room untuk dibagikan, misalnya http://localhost:5173/?room=KTPB7X.
  * Membuka link ini langsung membuka layar Main online dengan kode terisi.
  */
 export function inviteLink(location: { origin: string; pathname: string }, code: string): string {

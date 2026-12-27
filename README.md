@@ -184,10 +184,11 @@ Alasan setiap keputusan teknis tercatat sebagai ADR di
 | v0.2 | Layar judul, ganti baju, kampung dan penonton di luar arena | selesai |
 | v0.3 | Pocong, Sandal Jepit, Lemparan Penonton, tingkat mercon, skor antar ronde | selesai |
 | v0.4 | Lapangan dan Pinggir Kali, bahaya arena, mode THR | selesai |
-| v0.5 | Online: room, kode join, sampai 8 pemain, sambung ulang | sedang dikerjakan |
+| v0.5 | Online: room, kode join, sampai 8 pemain, sambung ulang, deploy | selesai |
 | v0.6 | Kontrol layar sentuh untuk HP, jenis mercon | rencana |
 
-Setiap versi yang selesai ditandai tag git (`v0.1.0`, `v0.2.0`, dan seterusnya).
+Setiap versi yang selesai ditandai tag git (`v0.1.0`, `v0.2.0`, dan seterusnya). Isi tiap
+versi ada di [CHANGELOG.md](CHANGELOG.md).
 
 ## Lisensi
 
