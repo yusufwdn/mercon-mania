@@ -156,6 +156,16 @@ describe("RoomServer lobby", () => {
     expect(lastError(client)).toBe("notInRoom");
   });
 
+  it("answers a ping with the same clock time, inside a room or not", () => {
+    const server = new RoomServer(steppingRandom());
+    const client = fakeClient(1);
+    send(server, client, { type: "ping", sentAt: 5012.4 });
+    expect(client.inbox.at(-1)).toEqual({ type: "pong", sentAt: 5012.4 });
+    create(server, client, "Budi");
+    send(server, client, { type: "ping", sentAt: 7000 });
+    expect(client.inbox.at(-1)).toEqual({ type: "pong", sentAt: 7000 });
+  });
+
   it("gives empty names a slot-based fallback", () => {
     const server = new RoomServer(steppingRandom());
     const host = fakeClient(1);

@@ -108,6 +108,10 @@ export class RoomServer {
           this.reject(client, "notInRoom");
         }
         return;
+      case "ping":
+        // Dibalas langsung, di room maupun belum, supaya klien bisa mengukur jaringan kapan saja.
+        client.send({ type: "pong", sentAt: message.sentAt });
+        return;
     }
   }
 
