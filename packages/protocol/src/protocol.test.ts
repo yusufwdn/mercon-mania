@@ -58,6 +58,10 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage('{"type":"input","move":"left","bomb":true}')).toBeNull();
     expect(parseClientMessage('{"type":"input","seq":-1,"move":"left","bomb":true}')).toBeNull();
     expect(parseClientMessage('{"type":"input","seq":1.5,"move":"left","bomb":true}')).toBeNull();
+    expect(parseClientMessage('{"type":"ping","sentAt":5012.4}')).toEqual({ type: "ping", sentAt: 5012.4 });
+    expect(parseClientMessage('{"type":"ping"}')).toBeNull();
+    expect(parseClientMessage('{"type":"ping","sentAt":-1}')).toBeNull();
+    expect(parseClientMessage('{"type":"ping","sentAt":"5000"}')).toBeNull();
   });
 
   it("cleans settings instead of trusting them", () => {
@@ -102,6 +106,11 @@ describe("parseServerMessage", () => {
     ).toBeNull();
     expect(parseServerMessage('{"type":"error","error":"roomFull"}')).toEqual({ type: "error", error: "roomFull" });
     expect(parseServerMessage('{"type":"error","error":"meledak"}')).toBeNull();
+  });
+
+  it("reads a pong and rejects one without a clock time", () => {
+    expect(parseServerMessage('{"type":"pong","sentAt":5000}')).toEqual({ type: "pong", sentAt: 5000 });
+    expect(parseServerMessage('{"type":"pong","sentAt":null}')).toBeNull();
   });
 });
 

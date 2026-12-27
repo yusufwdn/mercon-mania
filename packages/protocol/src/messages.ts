@@ -34,12 +34,19 @@ import type { Snapshot } from "./snapshot";
 //                     <-------  roundOver (skor) saat ronde selesai
 //                               8 detik kemudian: roundStarted berikutnya, atau
 //                     <-------  lobby { playing: false } kalau sudah ada juara
+//
+// Ping (v0.5 langkah 3b): selama koneksi terbuka, klien mengirim ping setiap 2 detik
+// berisi jamnya sendiri. Server langsung membalas pong dengan angka yang sama, tanpa
+// melihat room. Waktu bolak-balik = jam klien saat pong tiba - sentAt.
+//
+//   ping { sentAt: 5000 } --->  (tidak diubah)
+//                     <-------  pong { sentAt: 5000 }      tiba 5048 -> ping 48 ms
 
 /**
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 4;
+export const PROTOCOL_VERSION = 5;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;
@@ -56,7 +63,9 @@ export type ClientMessage =
   | { type: "updateSettings"; settings: RoomSettings }
   | { type: "startRound" }
   | { type: "input"; seq: number; move: Direction | null; bomb: boolean }
-  | { type: "leaveRoom" };
+  | { type: "leaveRoom" }
+  /** sentAt: jam klien (ms, performance.now()) saat ping dikirim, dikembalikan apa adanya. */
+  | { type: "ping"; sentAt: number };
 
 /**
  * Satu anggota room di lobby.
@@ -149,4 +158,6 @@ export type ServerMessage =
       series: SeriesState;
       /** Detik sampai ronde berikutnya mulai, atau sampai kembali ke lobby kalau sudah ada juara. */
       secondsUntilNext: number;
-    };
+    }
+  /** Balasan ping, membawa sentAt yang sama persis dengan ping-nya. */
+  | { type: "pong"; sentAt: number };

@@ -94,6 +94,8 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case "leaveRoom":
       return { type: "leaveRoom" };
+    case "ping":
+      return isClockTime(data["sentAt"]) ? { type: "ping", sentAt: data["sentAt"] } : null;
     default:
       return null;
   }
@@ -144,6 +146,8 @@ export function parseServerMessage(raw: string): ServerMessage | null {
         ? null
         : { type: "roundOver", series, secondsUntilNext: seconds };
     }
+    case "pong":
+      return isClockTime(data["sentAt"]) ? { type: "pong", sentAt: data["sentAt"] } : null;
     default:
       return null;
   }
@@ -273,6 +277,14 @@ function readLook(value: unknown): unknown {
 /** Nomor urut input: bilangan bulat 0 atau lebih, masih dalam batas angka aman JavaScript. */
 function isSequenceNumber(value: unknown): value is number {
   return typeof value === "number" && Number.isSafeInteger(value) && value >= 0;
+}
+
+/**
+ * Jam klien untuk ping: angka biasa 0 atau lebih. Boleh pecahan, karena performance.now()
+ * memberi milidetik dengan angka di belakang koma (misalnya 5012.4).
+ */
+function isClockTime(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value >= 0;
 }
 
 function isSlot(value: unknown): value is number {
