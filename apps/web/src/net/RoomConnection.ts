@@ -1,4 +1,5 @@
 import { parseServerMessage, type ClientMessage, type ServerMessage } from "@mercon-mania/protocol";
+import { MessageDecoder } from "./MessageDecoder";
 import { DelayLine, type NetOptions } from "./netOptions";
 import { PING_INTERVAL_MS, PingMeter, PONG_TIMEOUT_MS } from "./PingMeter";
 
@@ -33,6 +34,11 @@ export interface RoomConnectionHandlers {
  * PingMeter (lihat pingMs). Pong tidak diteruskan ke onMessage, karena hanya dipakai di
  * sini. Ping ikut ditahan DelayLine, jadi ?lag=200 terlihat sebagai ping sekitar 200 ms.
  *
+ * Pesan server datang sebagai frame biner terkompres (format kawat di
+ * packages/protocol/src/wire.ts) dan dibuka MessageDecoder sebelum diperiksa
+ * parseServerMessage. Saat server menutup koneksi, kabar tutup baru diteruskan setelah
+ * semua frame yang sudah tiba selesai dibuka, supaya urutannya tetap benar.
+ *
  * Pong juga dipakai untuk mendeteksi koneksi yang mati diam-diam (keputusan langkah 4
  * 5A). WiFi yang putus sering tidak membuat browser menutup WebSocket sampai puluhan
  * detik. Kalau PONG_TIMEOUT_MS tidak ada pong sama sekali, koneksi dianggap putus:
@@ -40,6 +46,7 @@ export interface RoomConnectionHandlers {
  */
 export class RoomConnection {
   private readonly socket: WebSocket;
+  private readonly decoder: MessageDecoder;
   private readonly outgoing: DelayLine;
   private readonly incoming: DelayLine;
   private everOpened = false;
@@ -57,7 +64,15 @@ export class RoomConnection {
   ) {
     this.outgoing = new DelayLine(net.lagMs / 2, net.jitterMs / 2);
     this.incoming = new DelayLine(net.lagMs / 2, net.jitterMs / 2);
+    this.decoder = new MessageDecoder(
+      (line) => this.handleLine(line),
+      (error) => {
+        console.warn("Room server stream is corrupted, reconnecting", error);
+        this.abandon();
+      },
+    );
     this.socket = new WebSocket(url);
+    this.socket.binaryType = "arraybuffer";
     this.socket.addEventListener("open", () => {
       this.everOpened = true;
       this.deliver(() => {
@@ -69,7 +84,7 @@ export class RoomConnection {
     this.socket.addEventListener("close", () => {
       this.stopPinging();
       const everOpened = this.everOpened;
-      this.deliver(() => handlers.onClose(everOpened));
+      void this.decoder.finish().then(() => this.deliver(() => handlers.onClose(everOpened)));
     });
   }
 
@@ -102,6 +117,7 @@ export class RoomConnection {
     this.stopPinging();
     this.outgoing.clear();
     this.incoming.clear();
+    this.decoder.close();
     this.socket.close();
   }
 
@@ -155,17 +171,26 @@ export class RoomConnection {
     }
   }
 
+  /** Frame dari server: biner diteruskan ke decoder, teks berarti server versi lama. */
   private handleMessage(event: MessageEvent): void {
     if (this.closedByUs) {
       return;
     }
-    if (typeof event.data !== "string") {
-      console.warn("Ignoring a binary message from the room server");
+    if (!(event.data instanceof ArrayBuffer)) {
+      console.warn("Ignoring a text frame from the room server (older server version?)");
       return;
     }
-    const message = parseServerMessage(event.data);
+    this.decoder.push(event.data);
+  }
+
+  /** Satu pesan JSON utuh dari decoder: diperiksa, lalu pong dicatat atau pesan diteruskan. */
+  private handleLine(line: string): void {
+    if (this.closedByUs) {
+      return;
+    }
+    const message = parseServerMessage(line);
     if (message === null) {
-      console.warn("Ignoring a malformed message from the room server", event.data);
+      console.warn("Ignoring a malformed message from the room server", line);
       return;
     }
     if (message.type === "pong") {
