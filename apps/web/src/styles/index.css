@@ -1,0 +1,23 @@
+/*
+ * Semua gaya halaman, diimpor sekali dari main.ts. Vite menggabungkan file-file ini dan
+ * file font dari paket @fontsource ke hasil build, jadi game tidak butuh internet untuk
+ * font. Hanya subset huruf Latin yang diambil supaya ukurannya kecil.
+ *
+ * Font (keputusan UI opsi C):
+ * - Bungee: judul, timer, kode room. Hanya punya huruf kapital, jadi untuk teks pendek saja.
+ * - Plus Jakarta Sans: semua teks lain.
+ */
+@import "@fontsource/bungee/latin-400.css";
+@import "@fontsource/plus-jakarta-sans/latin-400.css";
+@import "@fontsource/plus-jakarta-sans/latin-600.css";
+@import "@fontsource/plus-jakarta-sans/latin-700.css";
+@import "@fontsource/plus-jakarta-sans/latin-800.css";
+
+@import "./base.css";
+@import "./hud.css";
+@import "./title.css";
+@import "./menu.css";
+@import "./settings.css";
+@import "./online.css";
+@import "./guide.css";
+@import "./customize.css";

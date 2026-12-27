@@ -1,6 +1,7 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial, type Material, type Texture } from "three";
 import { getTile, tileIndex, type GameMap, type MapId } from "@mercon-mania/game";
 import { buildBambooFence, buildBigBedug, buildHedge, buildStone } from "./mapProps";
+import { findPropRuns, MAP_LOOKS, type MapLook } from "./mapLooks";
 import { COLORS } from "./palette";
 import type { TextureName } from "./textureFiles";
 import { getLibraryTexture } from "./textureLibrary";
@@ -17,49 +18,6 @@ const PILLAR_HEIGHT = 0.6;
 const CRATE_WIDTH = 0.82;
 const CRATE_HEIGHT = 0.6;
 
-/**
- * Gaya tampilan satu peta (keputusan v0.4 8A).
- * - floor: dua warna lantai papan catur, kalau tidak ada file tekstur.
- * - floorTextures: true kalau peta memakai file tekstur lantai gang (hanya Gang Kampung).
- * - bank: warna lantai tepian untuk `bankRows` baris paling bawah (Pinggir Kali), atau null.
- * - border: warna bata tembok pinggir (isi dan garis), untuk tekstur canvas.
- * - pillar: bentuk tiang tunggal di dalam arena.
- */
-interface MapLook {
-  floor: [number, number];
-  floorTextures: boolean;
-  bank: [number, number] | null;
-  bankRows: number;
-  border: [string, string];
-  pillar: "brick" | "hedge" | "stone";
-}
-
-const MAP_LOOKS: Readonly<Record<MapId, MapLook>> = {
-  gangKampung: {
-    floor: [COLORS.floorLight, COLORS.floorDark],
-    floorTextures: true,
-    bank: null,
-    bankRows: 0,
-    border: [COLORS.borderBrick, COLORS.borderBrickLine],
-    pillar: "brick",
-  },
-  lapangan: {
-    floor: [0x5f8f3e, 0x568436],
-    floorTextures: false,
-    bank: null,
-    bankRows: 0,
-    border: ["#c9c2b0", "#9c9584"],
-    pillar: "hedge",
-  },
-  pinggirKali: {
-    floor: [0x8f7a52, 0x84704a],
-    floorTextures: false,
-    bank: [0x6e5a3c, 0x655235],
-    bankRows: 3,
-    border: ["#6f7470", "#4f5350"],
-    pillar: "stone",
-  },
-};
 
 /**
  * Hasil pembangunan peta 3D.
@@ -184,33 +142,17 @@ function buildPillar(
 }
 
 /**
- * Mencari deretan dinding keras di dalam arena yang diganti properti, menambahkan
- * propertinya ke `root`, dan mengembalikan indeks petak yang sudah tertutup properti
- * (supaya tidak digambar tiang lagi).
- *
- * Deretan dicari per baris dari kiri ke kanan: panjang 3 di Lapangan -> bedug, panjang 2
- * di Pinggir Kali -> pagar bambu. Deretan lain digambar sebagai tiang biasa.
+ * Menaruh properti peta (bedug besar di Lapangan, pagar bambu di Pinggir Kali) di atas
+ * deretan dinding keras yang ditemukan findPropRuns, lalu mengembalikan indeks petak yang
+ * sudah tertutup properti, supaya tidak digambar tiang lagi.
  */
 function placeInteriorProps(map: GameMap, root: Group): Set<number> {
   const covered = new Set<number>();
-  const propLength = map.id === "lapangan" ? 3 : map.id === "pinggirKali" ? 2 : 0;
-  if (propLength === 0) {
-    return covered;
-  }
-  for (let y = 1; y < map.height - 1; y++) {
-    let x = 1;
-    while (x < map.width - 1) {
-      let length = 0;
-      while (x + length < map.width - 1 && getTile(map, x + length, y) === "wall") {
-        length++;
-      }
-      if (length === propLength) {
-        root.add(propLength === 3 ? buildBigBedug(x + 1, y, 3) : buildBambooFence(x, y));
-        for (let i = 0; i < length; i++) {
-          covered.add(tileIndex(map.width, x + i, y));
-        }
-      }
-      x += Math.max(1, length);
+  const prop = MAP_LOOKS[map.id].prop;
+  for (const run of findPropRuns(map)) {
+    root.add(prop?.kind === "bedug" ? buildBigBedug(run.x + 1, run.y, run.length) : buildBambooFence(run.x, run.y));
+    for (let i = 0; i < run.length; i++) {
+      covered.add(tileIndex(map.width, run.x + i, run.y));
     }
   }
   return covered;

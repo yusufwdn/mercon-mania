@@ -1,0 +1,195 @@
+/*
+ * Layar Cara main berbentuk slide: deretan judul halaman di atas, teks di kiri, panggung
+ * 3D di kanan, dan tombol pindah halaman di bawah.
+ */
+.guide-box {
+  width: 1000px;
+}
+
+.guide-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 14px;
+}
+
+.guide-tabs button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px 5px 6px;
+  font-size: 13px;
+  color: var(--muted);
+  background: var(--bg);
+  border: 1px solid var(--line);
+  border-radius: 999px;
+}
+
+.guide-tabs button span {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 20px;
+  height: 20px;
+  font-size: 11px;
+  font-weight: 800;
+  border-radius: 50%;
+  background: #3a2a44;
+}
+
+.guide-tabs button.active,
+.guide-tabs button.active:hover {
+  color: var(--gold-ink);
+  background: var(--gold);
+  border-color: var(--gold);
+}
+
+.guide-tabs button.active span {
+  background: rgba(42, 22, 0, 0.18);
+}
+
+/* Tinggi tetap, supaya kotak tidak naik turun saat pindah halaman yang teksnya beda panjang. */
+.guide-slide {
+  display: grid;
+  grid-template-columns: 1fr 1.15fr;
+  gap: 18px;
+  height: 360px;
+}
+
+.guide-text {
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.guide-text h3 {
+  margin: 4px 0 12px;
+  font-family: var(--font-display);
+  font-weight: normal;
+  font-size: 18px;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+
+.guide-text.slide-next {
+  animation: guide-slide-next 0.28s ease-out;
+}
+
+.guide-text.slide-previous {
+  animation: guide-slide-previous 0.28s ease-out;
+}
+
+@keyframes guide-slide-next {
+  from {
+    opacity: 0;
+    transform: translateX(28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+@keyframes guide-slide-previous {
+  from {
+    opacity: 0;
+    transform: translateX(-28px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+
+.guide-body p {
+  margin: 0 0 10px;
+  line-height: 1.55;
+}
+
+.guide-stage {
+  position: relative;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 70%, #3d2a47 0%, var(--bg) 80%);
+  overflow: hidden;
+}
+
+.guide-stage canvas {
+  position: absolute;
+  inset: 0;
+  display: block;
+}
+
+.guide-counter {
+  min-width: 52px;
+  text-align: center;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.guide-keys {
+  display: grid;
+  grid-template-columns: 56px 1fr;
+  gap: 8px 12px;
+  align-items: center;
+  margin-bottom: 12px;
+}
+
+.guide-keys kbd {
+  font-size: 13px;
+  padding: 3px 8px;
+}
+
+.guide-item {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin: 8px 0;
+  line-height: 1.45;
+}
+
+.guide-icon {
+  width: 44px;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: center;
+}
+
+.guide-hazard {
+  padding-left: 12px;
+  border-left: 3px solid var(--border);
+}
+
+.guide-powerup {
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  box-shadow: 0 0 8px rgba(255, 255, 255, 0.25);
+}
+
+.guide-bomb {
+  position: relative;
+  display: inline-block;
+  border-radius: 3px;
+}
+
+.guide-bomb span {
+  position: absolute;
+  left: -1px;
+  right: -1px;
+  height: 3px;
+}
+
+.guide-twist {
+  width: 46px;
+  padding: 3px 0;
+  text-align: center;
+  font-size: 12px;
+  font-weight: 800;
+  border-radius: 6px;
+  background: #3a2a44;
+  color: var(--dim);
+}
+
+.guide-twist.on {
+  background: #52b788;
+  color: var(--bg);
+}

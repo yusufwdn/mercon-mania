@@ -1,0 +1,113 @@
+/* Layar Ganti baju: preview 3D di kiri, pilihan di kanan. Dibuka dari layar judul atau lobby. */
+#customize {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  gap: 24px;
+  padding: 32px;
+  box-sizing: border-box;
+  background: rgba(27, 18, 32, 0.95);
+  color: var(--text);
+}
+
+#customize[hidden] {
+  display: none;
+}
+
+.customize-preview-panel {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+}
+
+.customize-preview {
+  flex: 1;
+  min-height: 0;
+  cursor: grab;
+}
+
+.customize-hint {
+  margin: 8px 0 0;
+  text-align: center;
+  font-size: 13px;
+  color: var(--dim);
+}
+
+.customize-side {
+  width: 590px;
+  display: flex;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.customize-side h2 {
+  margin: 0 0 12px;
+  font-family: var(--font-display);
+  font-weight: normal;
+  font-size: 26px;
+  letter-spacing: 1px;
+  color: var(--gold);
+  text-shadow: 0 3px 0 var(--ember);
+}
+
+.customize-tabs {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.customize-tabs button.active {
+  background: var(--border);
+}
+
+.customize-row {
+  display: flex;
+  align-items: center;
+  padding: 8px 0;
+  border-bottom: 1px solid var(--line);
+}
+
+.customize-label {
+  width: 150px;
+  flex-shrink: 0;
+  font-weight: 600;
+  color: var(--muted);
+}
+
+.customize-items {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+}
+
+.customize-value {
+  min-width: 190px;
+  text-align: center;
+  font-weight: 700;
+}
+
+.customize-note {
+  color: var(--dim);
+  font-style: italic;
+}
+
+button.customize-swatch {
+  width: 26px;
+  height: 26px;
+  padding: 0;
+  border-radius: 50%;
+  border: 2px solid rgba(0, 0, 0, 0.4);
+}
+
+button.customize-swatch.active {
+  border-color: var(--gold);
+  box-shadow: 0 0 0 2px var(--gold);
+}
+
+.customize-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}

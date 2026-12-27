@@ -6,8 +6,11 @@ import {
   winsNeeded,
   type PowerUpKind,
 } from "@mercon-mania/game";
+import { loadLook } from "../character/lookStorage";
 import { BOMB_TIER_STYLES, BOMB_TIERS, type BombTierStyle } from "../render/bombTiers";
 import { POWER_UP_COLORS } from "../render/effects";
+import { GuideStage } from "../render/guide/GuideStage";
+import type { GuideSceneId } from "../render/guide/guideScenes";
 import { colorToCss } from "../render/palette";
 import { formatDuration, type RoundSettings } from "../settings/roundSettings";
 
@@ -23,18 +26,48 @@ const POWER_UP_GUIDE: Readonly<Record<PowerUpKind, { name: string; effect: strin
 };
 
 /**
- * Layar Cara main: tujuan, tombol, power-up, tingkat mercon, twist, dan cara menghitung
- * juara. Isinya diambil dari sumber yang sama dengan permainan (warna power-up dari
- * effects.ts, tingkat mercon dari bombTiers.ts, batas statistik dari game), jadi tidak
- * bisa berbeda dari yang terlihat di arena.
+ * Satu halaman Cara main.
+ * - scene: adegan 3D di sebelah kanan (render/guide/guideScenes.ts).
+ * - tab: nama pendek di deretan judul atas.
+ * - title: judul di atas teks halaman.
+ * - body: isi teks di sebelah kiri.
+ */
+interface GuidePage {
+  scene: GuideSceneId;
+  tab: string;
+  title: string;
+  body: HTMLElement[];
+}
+
+/**
+ * Layar Cara main berbentuk slide: satu halaman per topik, teks di kiri dan adegan 3D
+ * pendek yang berulang di kanan. Deretan judul semua halaman di atas sekaligus jadi
+ * daftar isi yang bisa diklik.
+ *
+ * Isinya diambil dari sumber yang sama dengan permainan (warna power-up dari effects.ts,
+ * tingkat mercon dari bombTiers.ts, batas statistik dari game, dan model 3D yang sama
+ * dengan arena), jadi tidak bisa berbeda dari yang terlihat di arena.
  *
  * Dibuat sekali dari main.ts, dibuka dari layar judul. open() menerima pengaturan yang
  * sedang dipakai, supaya twist yang dimatikan dan jumlah ronde tertulis sesuai.
- * Esc atau tombol Kembali mencatat permintaan kembali (takeBackRequest).
+ * Panggung 3D dibuat saat layar dibuka dan dilepas saat ditutup.
+ *
+ * Tombol: panah kiri/kanan atau A/D = pindah halaman, 1-9 = lompat ke halaman,
+ * Esc = kembali (dicatat lewat takeBackRequest).
  */
 export class GuideScreen {
   private readonly root: HTMLElement;
-  private readonly content: HTMLElement;
+  private readonly tabs: HTMLElement;
+  private readonly pageTitle: HTMLElement;
+  private readonly pageBody: HTMLElement;
+  private readonly pageText: HTMLElement;
+  private readonly stageBox: HTMLElement;
+  private readonly counter: HTMLElement;
+  private readonly prevButton: HTMLButtonElement;
+  private readonly nextButton: HTMLButtonElement;
+  private pages: GuidePage[] = [];
+  private pageIndex = 0;
+  private stage: GuideStage | null = null;
   private backRequested = false;
 
   constructor(parent: HTMLElement) {
@@ -45,99 +78,63 @@ export class GuideScreen {
 
     const heading = document.createElement("h2");
     heading.textContent = "Cara main";
-    this.content = document.createElement("div");
-    this.content.className = "guide-content";
-    const actions = document.createElement("div");
-    actions.className = "menu-actions";
-    const back = document.createElement("button");
-    back.type = "button";
-    back.textContent = "Kembali (Esc)";
-    back.addEventListener("click", () => {
+    this.tabs = document.createElement("nav");
+    this.tabs.className = "guide-tabs";
+
+    this.pageTitle = document.createElement("h3");
+    this.pageBody = document.createElement("div");
+    this.pageBody.className = "guide-body";
+    this.pageText = document.createElement("div");
+    this.pageText.className = "guide-text";
+    this.pageText.append(this.pageTitle, this.pageBody);
+    this.stageBox = document.createElement("div");
+    this.stageBox.className = "guide-stage";
+    const slide = document.createElement("div");
+    slide.className = "guide-slide";
+    slide.append(this.pageText, this.stageBox);
+
+    this.prevButton = createButton("< Sebelumnya", () => this.goTo(this.pageIndex - 1));
+    this.nextButton = createButton("Berikutnya >", () => this.goTo(this.pageIndex + 1));
+    this.counter = document.createElement("span");
+    this.counter.className = "guide-counter";
+    const back = createButton("Kembali (Esc)", () => {
       this.backRequested = true;
     });
-    actions.append(back);
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
+    const actions = document.createElement("div");
+    actions.className = "menu-actions";
+    actions.append(this.prevButton, this.counter, this.nextButton, spacer, back);
 
     const box = document.createElement("div");
     box.className = "menu-box guide-box";
-    box.append(heading, this.content, actions);
+    box.append(heading, this.tabs, slide, actions);
     this.root.append(box);
     parent.append(this.root);
 
-    window.addEventListener("keydown", (event) => {
-      if (this.isVisible && event.code === "Escape") {
-        this.backRequested = true;
-      }
-    });
+    window.addEventListener("keydown", (event) => this.handleKeyDown(event));
+    window.addEventListener("resize", () => this.stage?.resize());
   }
 
   get isVisible(): boolean {
     return !this.root.hidden;
   }
 
+  /** Membuka layar di halaman pertama, dengan isi sesuai pengaturan yang sedang dipakai. */
   open(settings: RoundSettings): void {
-    this.content.replaceChildren(
-      section("Tujuan", [
-        paragraph(
-          "Taruh mercon untuk menghancurkan kardus dan menjebak lawan. " +
-            "Ledakan menyebar lurus ke empat arah dan berhenti di tembok atau kardus. " +
-            "Mercon yang kena ledakan ikut meledak.",
-        ),
-        modeItem("Bertahan Hidup", settings.mode === "survival", "Jadi yang terakhir bertahan."),
-        modeItem(
-          "THR",
-          settings.mode === "thr",
-          "Kumpulkan amplop THR terbanyak sampai waktu habis. Amplop keluar dari kardus yang hancur " +
-            "(kardus berisi power-up tidak berisi amplop). Yang gosong menumpahkan separuh amplopnya ke " +
-            "petak sekitar, lalu muncul lagi di titik awalnya 3 detik kemudian, kebal 2 detik (badannya berkedip).",
-        ),
-      ]),
-      section("Tombol", [
-        keyList([
-          ["P1", "W A S D untuk jalan, Spasi untuk menaruh mercon"],
-          ["P2", "panah untuk jalan, Enter untuk menaruh mercon"],
-          ["R", "ulang ronde ini dengan peta baru (skor tidak berubah)"],
-          ["Esc", "kembali ke menu"],
-          ["M", "suara nyala atau mati"],
-        ]),
-      ]),
-      section("Power-up", [
-        paragraph("Kadang keluar dari kardus yang hancur. Ambil dengan berjalan di atasnya."),
-        ...POWER_UP_KINDS.map((kind) => powerUpItem(kind)),
-      ]),
-      section("Tingkat mercon", [
-        paragraph("Bentuk mercon menunjukkan jauhnya ledakan. Lihat mercon lawan sebelum lewat di dekatnya."),
-        ...BOMB_TIERS.map((tier) => bombTierItem(BOMB_TIER_STYLES[tier])),
-      ]),
-      section("Twist", [
-        twistItem(
-          "Pocong",
-          settings.pocong && settings.mode !== "thr",
-          "Yang gosong bangkit 2 detik kemudian jadi pocong tembus pandang. Pocong tidak bisa mati lagi " +
-            "dan tidak bisa mengambil power-up, tapi bisa menaruh cabe rawit (ledakan 1 petak, jeda 8 detik). " +
-            "Pocong tidak dihitung sebagai yang bertahan. Tidak dipakai di mode THR.",
-        ),
-        twistItem(
-          "Lemparan penonton",
-          settings.spectatorThrows,
-          "Di menit terakhir, penonton melempar mercon ke petak acak, makin lama makin sering. " +
-            "Petak tujuannya ditandai cincin merah selama 1 detik. Mercon lemparan meledak 1,5 detik setelah mendarat.",
-        ),
-        twistItem(
-          "Bahaya arena",
-          settings.arenaHazards,
-          "Setiap peta punya satu bahaya yang datang tiap 20 detik, dengan peringatan 2 detik. " +
-            "Gang Kampung: rombongan takbir bermotor melintasi satu lorong, membakar yang dilewati dan " +
-            "menabrak kardus. Lapangan: mati lampu 6 detik, yang terlihat hanya cahaya di sekitar pemain dan obor. " +
-            "Pinggir Kali: air pasang naik sampai 3 baris dari bawah; di air jalan jadi lambat dan mercon melempem.",
-        ),
-      ]),
-      section("Juara", [paragraph(describeScoring(settings))]),
-    );
+    this.pages = buildPages(settings);
+    this.renderTabs();
     this.backRequested = false;
     this.root.hidden = false;
+    // Panggung dibuat setelah layar tampil, supaya ukuran container sudah diketahui.
+    this.stage = new GuideStage(this.stageBox, loadLook(0));
+    this.stage.start();
+    this.goTo(0);
   }
 
   close(): void {
+    this.stage?.dispose();
+    this.stage = null;
     this.root.hidden = true;
     this.backRequested = false;
   }
@@ -148,6 +145,180 @@ export class GuideScreen {
     this.backRequested = false;
     return requested;
   }
+
+  private handleKeyDown(event: KeyboardEvent): void {
+    if (!this.isVisible) {
+      return;
+    }
+    if (event.code === "Escape") {
+      this.backRequested = true;
+    } else if (event.code === "ArrowLeft" || event.code === "KeyA") {
+      this.goTo(this.pageIndex - 1);
+    } else if (event.code === "ArrowRight" || event.code === "KeyD") {
+      this.goTo(this.pageIndex + 1);
+    } else if (/^Digit[1-9]$/.test(event.code)) {
+      this.goTo(Number(event.code.slice(5)) - 1);
+    }
+  }
+
+  /**
+   * Pindah ke halaman `index` (dibatasi ke halaman pertama dan terakhir). Teks diberi
+   * animasi geser dari arah perpindahan, dan adegan 3D diganti.
+   */
+  private goTo(index: number): void {
+    const target = Math.min(this.pages.length - 1, Math.max(0, index));
+    const page = this.pages[target];
+    if (page === undefined) {
+      return;
+    }
+    const direction = target >= this.pageIndex ? "next" : "previous";
+    this.pageIndex = target;
+    this.pageTitle.textContent = page.title;
+    this.pageBody.replaceChildren(...page.body);
+    this.stage?.show(page.scene);
+    this.pageText.classList.remove("slide-next", "slide-previous");
+    // Membaca offsetWidth memaksa browser menerapkan penghapusan kelas dulu, supaya
+    // animasi CSS-nya diputar ulang walau arahnya sama dengan sebelumnya.
+    void this.pageText.offsetWidth;
+    this.pageText.classList.add(direction === "next" ? "slide-next" : "slide-previous");
+
+    this.tabs.querySelectorAll("button").forEach((tab, tabIndex) => {
+      tab.classList.toggle("active", tabIndex === target);
+    });
+    this.counter.textContent = `${target + 1} / ${this.pages.length}`;
+    this.prevButton.disabled = target === 0;
+    this.nextButton.disabled = target === this.pages.length - 1;
+  }
+
+  private renderTabs(): void {
+    this.tabs.replaceChildren(
+      ...this.pages.map((page, index) => {
+        const tab = createButton(page.tab, () => this.goTo(index));
+        const number = document.createElement("span");
+        number.textContent = String(index + 1);
+        tab.prepend(number);
+        return tab;
+      }),
+    );
+  }
+}
+
+/** Isi semua halaman sesuai pengaturan sekarang (mode, twist yang menyala, jumlah ronde). */
+function buildPages(settings: RoundSettings): GuidePage[] {
+  return [
+    {
+      scene: "goal",
+      tab: "Tujuan",
+      title: "Jebak lawan, jangan sampai gosong",
+      body: [
+        paragraph(
+          "Taruh mercon untuk menghancurkan kardus dan menjebak lawan. " +
+            "Ledakan menyebar lurus ke empat arah dan berhenti di tembok atau kardus. " +
+            "Mercon yang kena ledakan ikut meledak.",
+        ),
+        paragraph("Ledakan hanya lurus, jadi setelah menaruh mercon, belok ke lorong samping supaya keluar dari jalurnya."),
+      ],
+    },
+    {
+      scene: "mode",
+      tab: "Mode",
+      title: "Dua cara menang",
+      body: [
+        modeItem("Bertahan Hidup", settings.mode === "survival", "Jadi yang terakhir bertahan."),
+        modeItem(
+          "THR",
+          settings.mode === "thr",
+          "Kumpulkan amplop THR terbanyak sampai waktu habis. Amplop keluar dari kardus yang hancur " +
+            "(kardus berisi power-up tidak berisi amplop). Yang gosong menumpahkan separuh amplopnya ke " +
+            "petak sekitar, lalu muncul lagi di titik awalnya 3 detik kemudian, kebal 2 detik (badannya berkedip).",
+        ),
+      ],
+    },
+    {
+      scene: "controls",
+      tab: "Tombol",
+      title: "Tombol",
+      body: [
+        keyList([
+          ["P1", "W A S D untuk jalan, Spasi untuk menaruh mercon"],
+          ["P2", "panah untuk jalan, Enter untuk menaruh mercon"],
+          ["R", "ulang ronde ini dengan peta baru (skor tidak berubah)"],
+          ["Esc", "kembali ke menu"],
+          ["M", "suara nyala atau mati"],
+        ]),
+        paragraph("Main online: W A S D atau panah untuk jalan, Spasi atau Enter untuk mercon, Esc untuk keluar room."),
+      ],
+    },
+    {
+      scene: "powerUps",
+      tab: "Power-up",
+      title: "Power-up",
+      body: [
+        paragraph("Kadang keluar dari kardus yang hancur. Ambil dengan berjalan di atasnya."),
+        ...POWER_UP_KINDS.map((kind) => powerUpItem(kind)),
+      ],
+    },
+    {
+      scene: "bombs",
+      tab: "Mercon",
+      title: "Tingkat mercon",
+      body: [
+        paragraph("Bentuk mercon menunjukkan jauhnya ledakan. Lihat mercon lawan sebelum lewat di dekatnya."),
+        ...BOMB_TIERS.map((tier) => bombTierItem(BOMB_TIER_STYLES[tier])),
+      ],
+    },
+    {
+      scene: "pocong",
+      tab: "Pocong",
+      title: "Twist: pocong",
+      body: [
+        twistItem(
+          "Pocong",
+          settings.pocong && settings.mode !== "thr",
+          "Yang gosong bangkit 2 detik kemudian jadi pocong tembus pandang. Pocong tidak bisa mati lagi " +
+            "dan tidak bisa mengambil power-up, tapi bisa menaruh cabe rawit (ledakan 1 petak, jeda 8 detik). " +
+            "Pocong tidak dihitung sebagai yang bertahan. Tidak dipakai di mode THR.",
+        ),
+      ],
+    },
+    {
+      scene: "throws",
+      tab: "Penonton",
+      title: "Twist: lemparan penonton",
+      body: [
+        twistItem(
+          "Lemparan penonton",
+          settings.spectatorThrows,
+          "Di menit terakhir, penonton melempar mercon ke petak acak, makin lama makin sering. " +
+            "Petak tujuannya ditandai cincin merah selama 1 detik. Mercon lemparan meledak 1,5 detik setelah mendarat.",
+        ),
+      ],
+    },
+    {
+      scene: "hazards",
+      tab: "Bahaya",
+      title: "Twist: bahaya arena",
+      body: [
+        twistItem(
+          "Bahaya arena",
+          settings.arenaHazards,
+          "Setiap peta punya satu bahaya yang datang tiap 20 detik, dengan peringatan 2 detik.",
+        ),
+        hazardItem(
+          "Gang Kampung",
+          "Rombongan takbir bermotor melintasi satu lorong, membakar yang dilewati dan menabrak kardus.",
+        ),
+        hazardItem("Lapangan", "Mati lampu 6 detik, yang terlihat hanya cahaya di sekitar pemain dan obor."),
+        hazardItem("Pinggir Kali", "Air pasang naik sampai 3 baris dari bawah; di air jalan jadi lambat dan mercon melempem."),
+      ],
+    },
+    {
+      scene: "champion",
+      tab: "Juara",
+      title: "Siapa juaranya",
+      body: [paragraph(describeScoring(settings))],
+    },
+  ];
 }
 
 /**
@@ -170,12 +341,22 @@ function describeScoring(settings: RoundSettings): string {
   );
 }
 
-function section(title: string, children: HTMLElement[]): HTMLElement {
-  const element = document.createElement("section");
-  const heading = document.createElement("h3");
-  heading.textContent = title;
-  element.append(heading, ...children);
-  return element;
+function createButton(text: string, onClick: () => void): HTMLButtonElement {
+  const button = document.createElement("button");
+  button.type = "button";
+  button.textContent = text;
+  button.addEventListener("click", onClick);
+  return button;
+}
+
+/** Satu bahaya arena per peta: nama peta tebal lalu keterangannya. */
+function hazardItem(mapName: string, text: string): HTMLElement {
+  const item = document.createElement("p");
+  item.className = "guide-hazard";
+  const name = document.createElement("b");
+  name.textContent = mapName;
+  item.append(name, ` ${text}`);
+  return item;
 }
 
 function paragraph(text: string): HTMLElement {
@@ -250,7 +431,6 @@ function bombTierItem(style: BombTierStyle): HTMLElement {
   return guideItem(icon, style.label, `(${style.rangeText})`);
 }
 
-/** Twist dengan tanda apakah sedang menyala di pengaturan sekarang. */
 /** Satu mode permainan dengan tanda "PAKAI" kalau mode itu yang dipilih di Atur ronde. */
 function modeItem(name: string, selected: boolean, text: string): HTMLElement {
   const icon = document.createElement("span");
@@ -259,6 +439,7 @@ function modeItem(name: string, selected: boolean, text: string): HTMLElement {
   return guideItem(icon, name, text);
 }
 
+/** Twist dengan tanda apakah sedang menyala di pengaturan sekarang. */
 function twistItem(name: string, enabled: boolean, text: string): HTMLElement {
   const icon = document.createElement("span");
   icon.className = enabled ? "guide-twist on" : "guide-twist";

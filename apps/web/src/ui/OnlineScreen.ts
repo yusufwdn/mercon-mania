@@ -8,16 +8,18 @@ import {
   type ErrorCode,
   type LobbyMember,
   type LobbyState,
+  type RoomSettings,
   type ServerMessage,
 } from "@mercon-mania/protocol";
-import { defaultLook, parseLook } from "../character/look";
+import { defaultLook, parseLook, type CharacterLook } from "../character/look";
 import { loadLook } from "../character/lookStorage";
 import { RoomConnection } from "../net/RoomConnection";
 import { inviteLink, serverUrl } from "../net/serverUrl";
 import type { OnlineInput } from "../online/onlineInput";
 import { loadName, saveName, writeRoomCodeToUrl } from "../online/onlineStorage";
 import { LobbyStage, type LobbySlot } from "../render/LobbyStage";
-import { RoomSettingsPanel } from "./RoomSettingsPanel";
+import { roomSettingsCards } from "./settingsCards";
+import { SettingsForm } from "./SettingsForm";
 
 /**
  * Bagian layar yang tampil:
@@ -30,6 +32,12 @@ type Phase = "entry" | "connecting" | "lobby";
 
 /** Pesan ronde yang diteruskan ke main.ts, bukan ditangani layar lobby. */
 export type GameMessage = Extract<ServerMessage, { type: "roundStarted" | "snapshot" | "roundOver" }>;
+
+/**
+ * Berapa lama Esc pertama di lobby "menunggu" Esc kedua. Esc sekali hanya menampilkan
+ * peringatan, supaya pemain tidak keluar room karena salah pencet.
+ */
+const ESC_CONFIRM_MS = 2000;
 
 /** Teks untuk setiap penolakan dari server. */
 const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
@@ -57,11 +65,18 @@ const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
  * Seperti layar lain, kembali ke layar judul hanya dicatat (takeBackRequest) dan
  * dikerjakan main.ts di awal frame.
  *
- * Tombol: Esc = keluar room (di lobby) atau kembali ke layar judul (di entry),
- * Enter di kolom kode = Gabung.
+ * Di lobby, pemain bisa mengganti nama (kolom nama) dan baju (tombol Ganti baju) sambil
+ * menunggu. Ganti baju membuka layar Ganti baju di atas lobby tanpa memutus koneksi:
+ * layar ini hanya mencatat permintaannya (takeCustomizeRequest), main.ts yang membuka
+ * layar Ganti baju, lalu memanggil returnFromCustomize() setelah selesai.
+ *
+ * Tombol: Esc di entry = kembali ke layar judul. Esc di lobby harus ditekan dua kali
+ * dalam ESC_CONFIRM_MS untuk keluar room; tombol Keluar langsung keluar.
+ * Enter di kolom kode = Gabung, Enter di kolom nama lobby = simpan nama.
  */
 export class OnlineScreen {
   private readonly root: HTMLElement;
+  private readonly heading: HTMLElement;
   private readonly entry: HTMLElement;
   private readonly lobbyView: HTMLElement;
   private readonly nameInput: HTMLInputElement;
@@ -70,13 +85,17 @@ export class OnlineScreen {
   private readonly roomTitle: HTMLElement;
   private readonly linkText: HTMLElement;
   private readonly stageBox: HTMLElement;
-  private readonly settingsPanel: RoomSettingsPanel;
+  private readonly settingsForm: SettingsForm<RoomSettings>;
+  private readonly lobbyNameInput: HTMLInputElement;
   private readonly readyButton: HTMLButtonElement;
   private readonly startButton: HTMLButtonElement;
   private readonly lobbyNote: HTMLElement;
 
   private visible = false;
   private backRequested = false;
+  private customizeRequested = false;
+  /** Batas waktu Esc kedua untuk keluar room, 0 kalau Esc pertama belum ditekan. */
+  private escConfirmUntilMs = 0;
   private phase: Phase = "entry";
   private connection: RoomConnection | null = null;
   private stage: LobbyStage | null = null;
@@ -91,9 +110,9 @@ export class OnlineScreen {
     this.root.className = "menu-panel";
     this.root.hidden = true;
     const box = document.createElement("div");
+    this.heading = document.createElement("h2");
+    this.heading.textContent = "Main online";
     box.className = "menu-box online-box";
-    const heading = document.createElement("h2");
-    heading.textContent = "Main online";
 
     this.nameInput = createInput("Nama kamu", MAX_NAME_LENGTH);
     this.codeInput = createInput("KODE", ROOM_CODE_LENGTH);
@@ -110,10 +129,21 @@ export class OnlineScreen {
     this.linkText.className = "menu-note online-link";
     this.stageBox = document.createElement("div");
     this.stageBox.className = "lobby-stage";
-    this.settingsPanel = new RoomSettingsPanel((settings) => this.connection?.send({ type: "updateSettings", settings }));
+    this.settingsForm = new SettingsForm<RoomSettings>(
+      (settings) => this.connection?.send({ type: "updateSettings", settings }),
+      true,
+    );
+    this.lobbyNameInput = createInput("Nama kamu", MAX_NAME_LENGTH);
+    this.lobbyNameInput.classList.add("online-lobby-name");
+    this.lobbyNameInput.addEventListener("keydown", (event) => {
+      if (event.code === "Enter" || event.code === "NumpadEnter") {
+        this.lobbyNameInput.blur();
+      }
+    });
+    this.lobbyNameInput.addEventListener("change", () => this.sendProfile(loadLook(0)));
     this.readyButton = createButton("Siap", () => this.toggleReady());
     this.startButton = createButton("Mulai", () => this.connection?.send({ type: "startRound" }));
-    this.startButton.classList.add("online-start");
+    this.startButton.classList.add("primary");
     this.lobbyNote = document.createElement("span");
     this.lobbyNote.className = "menu-note";
     this.lobbyView = this.buildLobby();
@@ -121,7 +151,7 @@ export class OnlineScreen {
     this.status = document.createElement("p");
     this.status.className = "online-status";
 
-    box.append(heading, this.entry, this.lobbyView, this.status);
+    box.append(this.heading, this.entry, this.lobbyView, this.status);
     this.root.append(box);
     parent.append(this.root);
     this.showPhase("entry");
@@ -202,6 +232,34 @@ export class OnlineScreen {
     return messages;
   }
 
+  /** True sekali setelah pemain menekan Ganti baju di lobby. */
+  takeCustomizeRequest(): boolean {
+    const requested = this.customizeRequested;
+    this.customizeRequested = false;
+    return requested;
+  }
+
+  /**
+   * Layar Ganti baju dibuka di atas lobby: sembunyikan lobby (dan panggungnya) tanpa
+   * memutus koneksi. Status siap dilepas dulu, supaya host tidak bisa memulai ronde
+   * selagi pemain ini masih memilih baju.
+   */
+  hideForCustomize(): void {
+    const me = this.findMe();
+    if (me?.ready === true) {
+      this.connection?.send({ type: "setReady", ready: false });
+    }
+    this.hideRoot();
+  }
+
+  /** Kembali dari layar Ganti baju: tampilkan lobby lagi dan kirim baju baru ke server. */
+  returnFromCustomize(look: CharacterLook): void {
+    this.showAfterRound();
+    if (this.phase === "lobby") {
+      this.sendProfile(look);
+    }
+  }
+
   /** True sekali setelah pemain minta kembali ke layar judul. */
   takeBackRequest(): boolean {
     const requested = this.backRequested;
@@ -209,29 +267,77 @@ export class OnlineScreen {
     return requested;
   }
 
+  /**
+   * Layar masuk: kolom nama di atas, lalu dua kartu yang dipisah "atau", yaitu Bikin room
+   * di kiri dan Gabung room di kanan, supaya dua aksi itu tidak tertukar.
+   */
   private buildEntry(): HTMLElement {
     const section = document.createElement("div");
-    section.append(
-      createRow("Nama", this.nameInput),
-      createRow("Room baru", createButton("Bikin room", () => this.create())),
-      createRow("Gabung room", this.codeInput, createButton("Gabung", () => this.join())),
-      createActions(createButton("Kembali (Esc)", () => this.goBack())),
+    const nameRow = document.createElement("label");
+    nameRow.className = "online-name-row";
+    const nameLabel = document.createElement("span");
+    nameLabel.textContent = "Nama kamu";
+    nameRow.append(nameLabel, this.nameInput);
+
+    const createButtonElement = createButton("Bikin room", () => this.create());
+    createButtonElement.classList.add("primary");
+    const createCard = createEntryCard(
+      "Room baru",
+      "Kamu jadi host: atur ronde, lalu bagikan kode atau link ke teman.",
+      createButtonElement,
     );
+    const joinControls = document.createElement("div");
+    joinControls.className = "online-join-controls";
+    joinControls.append(this.codeInput, createButton("Gabung", () => this.join()));
+    const joinCard = createEntryCard(
+      "Gabung room",
+      `Ketik ${ROOM_CODE_LENGTH} karakter kode room dari teman, lalu Enter.`,
+      joinControls,
+    );
+    const divider = document.createElement("div");
+    divider.className = "online-divider";
+    divider.textContent = "atau";
+    const cards = document.createElement("div");
+    cards.className = "online-entry-cards";
+    cards.append(createCard, divider, joinCard);
+
+    section.append(nameRow, cards, createActions(createButton("Kembali (Esc)", () => this.goBack())));
     return section;
   }
 
+  /**
+   * Lobby: kode room dan link di atas, panggung karakter, lalu baris aksi. Kiri: kolom
+   * nama dan Ganti baju (milik pemain ini). Kanan: status, Siap atau Mulai, dan Keluar.
+   * Pengaturan ronde di bawahnya.
+   */
   private buildLobby(): HTMLElement {
     const section = document.createElement("div");
     const header = document.createElement("div");
     header.className = "online-room-header";
-    header.append(this.roomTitle, createButton("Salin link", () => void this.copyLink()));
+    const titleBox = document.createElement("div");
+    titleBox.append(this.roomTitle, this.linkText);
+    header.append(titleBox, createButton("Salin link", () => void this.copyLink()));
+
+    const profile = document.createElement("div");
+    profile.className = "online-profile";
+    profile.append(
+      this.lobbyNameInput,
+      createButton("Ganti baju", () => {
+        this.customizeRequested = true;
+      }),
+    );
+    const spacer = document.createElement("span");
+    spacer.className = "spacer";
     const actions = createActions(
+      profile,
+      spacer,
       this.lobbyNote,
       this.readyButton,
       this.startButton,
-      createButton("Keluar (Esc)", () => this.goBack()),
+      createButton("Keluar", () => this.leaveLobby()),
     );
-    section.append(header, this.linkText, this.stageBox, actions, this.settingsPanel.element);
+    actions.classList.add("online-lobby-actions");
+    section.append(header, this.stageBox, actions, this.settingsForm.element);
     return section;
   }
 
@@ -334,16 +440,39 @@ export class OnlineScreen {
     this.setStatus(statusText);
   }
 
-  /** Esc atau tombol Kembali/Keluar: dari lobby kembali ke entry, dari entry ke layar judul. */
+  /**
+   * Esc atau tombol Kembali. Dari entry kembali ke layar judul. Di lobby, Esc pertama
+   * hanya menampilkan peringatan, Esc kedua dalam ESC_CONFIRM_MS baru keluar room.
+   */
   private goBack(): void {
     if (this.phase === "entry") {
       this.backRequested = true;
       return;
     }
-    if (this.phase === "lobby") {
-      this.connection?.send({ type: "leaveRoom" });
+    if (this.phase === "connecting") {
+      this.returnToEntry("");
+      return;
     }
+    const now = performance.now();
+    if (now < this.escConfirmUntilMs) {
+      this.leaveLobby();
+      return;
+    }
+    this.setStatus("Tekan Esc sekali lagi untuk keluar room.");
+    this.escConfirmUntilMs = now + ESC_CONFIRM_MS;
+  }
+
+  /** Keluar room (tombol Keluar atau Esc kedua): beri tahu server, lalu kembali ke entry. */
+  private leaveLobby(): void {
+    this.connection?.send({ type: "leaveRoom" });
     this.returnToEntry("");
+  }
+
+  /** Mengirim nama dari kolom nama lobby dan `look` ke server. Nama juga disimpan untuk lain kali. */
+  private sendProfile(look: CharacterLook): void {
+    const name = this.lobbyNameInput.value.trim();
+    saveName(name);
+    this.connection?.send({ type: "updateProfile", name, look });
   }
 
   private toggleReady(): void {
@@ -371,15 +500,21 @@ export class OnlineScreen {
     this.roomTitle.textContent = `Room ${lobby.code}`;
     this.linkText.textContent = `Ajak teman: ${inviteLink(window.location, lobby.code)}`;
     this.ensureStage().setSlots(this.buildSlots(lobby), lobby.settings.fillWithBots ? "bot" : "kosong");
-    this.settingsPanel.render(lobby.settings, isHost && !lobby.playing);
+    this.settingsForm.render(roomSettingsCards(lobby.settings), isHost && !lobby.playing);
 
     const me = this.findMe();
+    // Kolom nama tidak ditimpa selagi diketik, supaya lobby yang datang tidak menghapus ketikan.
+    if (me !== undefined && document.activeElement !== this.lobbyNameInput) {
+      this.lobbyNameInput.value = me.name;
+    }
     this.readyButton.hidden = isHost;
     this.readyButton.textContent = me?.ready === true ? "Batal siap" : "Siap";
+    this.readyButton.classList.toggle("primary", me?.ready !== true);
     this.startButton.hidden = !isHost;
     const blocker = startBlocker(lobby);
     this.startButton.disabled = blocker !== null || lobby.playing;
     this.lobbyNote.textContent = lobby.playing ? "Sedang bermain..." : (blocker ?? "Semua siap!");
+    this.roomTitle.title = isHost ? "Kamu host room ini" : "";
   }
 
   /** Isi 8 panggung karakter dari anggota lobby. */
@@ -420,6 +555,8 @@ export class OnlineScreen {
     this.phase = phase;
     this.entry.hidden = phase === "lobby";
     this.lobbyView.hidden = phase !== "lobby";
+    // Di lobby, judul "Room KTPB7X" sudah menggantikan judul layar.
+    this.heading.hidden = phase === "lobby";
     for (const control of this.entry.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) {
       control.disabled = phase === "connecting";
     }
@@ -441,6 +578,7 @@ export class OnlineScreen {
 
   private setStatus(text: string): void {
     this.status.textContent = text;
+    this.escConfirmUntilMs = 0;
   }
 
   private disconnect(): void {
@@ -485,18 +623,16 @@ function createButton(text: string, onClick: () => void): HTMLButtonElement {
   return button;
 }
 
-/** Satu baris berlabel seperti di layar Atur ronde. */
-function createRow(label: string, ...controls: HTMLElement[]): HTMLElement {
-  const row = document.createElement("div");
-  row.className = "menu-row";
-  const labelElement = document.createElement("span");
-  labelElement.className = "menu-label";
-  labelElement.textContent = label;
-  const items = document.createElement("div");
-  items.className = "menu-items";
-  items.append(...controls);
-  row.append(labelElement, items);
-  return row;
+/** Satu kartu di layar masuk: judul, keterangan, dan kontrolnya di bawah. */
+function createEntryCard(title: string, description: string, control: HTMLElement): HTMLElement {
+  const card = document.createElement("section");
+  card.className = "online-entry-card";
+  const heading = document.createElement("h3");
+  heading.textContent = title;
+  const text = document.createElement("p");
+  text.textContent = description;
+  card.append(heading, text, control);
+  return card;
 }
 
 function createActions(...controls: HTMLElement[]): HTMLElement {

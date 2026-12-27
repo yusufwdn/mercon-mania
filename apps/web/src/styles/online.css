@@ -1,0 +1,191 @@
+/* Layar Main online: layar masuk (dua kartu) dan lobby (panggung karakter + pengaturan). */
+.online-box {
+  width: 940px;
+}
+
+.online-name-row {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 16px;
+  font-weight: 700;
+  color: var(--muted);
+}
+
+.online-name-row input {
+  width: 240px;
+}
+
+.online-entry-cards {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: stretch;
+  gap: 16px;
+}
+
+.online-entry-card {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 18px 20px;
+  background: var(--panel-raised);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+}
+
+.online-entry-card h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: normal;
+  font-size: 16px;
+  letter-spacing: 1px;
+  color: var(--gold);
+}
+
+.online-entry-card p {
+  flex: 1;
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.45;
+  color: var(--muted);
+}
+
+.online-entry-card button {
+  font-size: 16px;
+  padding: 10px 20px;
+}
+
+.online-divider {
+  align-self: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--dim);
+  text-transform: uppercase;
+}
+
+.online-join-controls {
+  display: flex;
+  gap: 8px;
+}
+
+.online-box input.online-code-input {
+  width: 150px;
+  font-family: var(--font-display);
+  font-weight: normal;
+  font-size: 20px;
+  letter-spacing: 4px;
+  text-align: center;
+  text-transform: uppercase;
+}
+
+.online-room-header {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.online-room-header h3 {
+  margin: 0;
+  font-family: var(--font-display);
+  font-weight: normal;
+  font-size: 30px;
+  letter-spacing: 3px;
+  color: var(--gold);
+}
+
+.online-link {
+  margin: 4px 0 0;
+  user-select: all;
+}
+
+.online-lobby-actions {
+  margin-top: 10px;
+  margin-bottom: 14px;
+}
+
+.online-profile {
+  display: flex;
+  gap: 8px;
+}
+
+.online-box input.online-lobby-name {
+  width: 170px;
+  font-size: 15px;
+  padding: 7px 10px;
+}
+
+.online-status {
+  min-height: 20px;
+  margin: 12px 0 0;
+  font-weight: 600;
+  color: var(--warn);
+}
+
+.lobby-stage {
+  position: relative;
+  height: 240px;
+  margin: 12px 0 0;
+  border-radius: 14px;
+  background: radial-gradient(ellipse at 50% 85%, #3d2a47 0%, var(--bg) 75%);
+  overflow: hidden;
+}
+
+.lobby-stage canvas {
+  display: block;
+}
+
+.lobby-stage-label {
+  position: absolute;
+  transform: translate(-50%, -100%);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  max-width: 100px;
+  font-size: 12px;
+  line-height: 1.3;
+  text-align: center;
+  color: var(--text);
+  pointer-events: none;
+  text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
+}
+
+.lobby-stage-slot {
+  color: var(--dim);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.lobby-stage-name {
+  max-width: 100px;
+  overflow: hidden;
+  font-weight: 800;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+
+.lobby-stage-tags {
+  color: var(--gold);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.lobby-stage-ready {
+  margin-top: 2px;
+  padding: 0 7px;
+  border-radius: 8px;
+  color: var(--bg);
+  background: var(--green);
+  font-weight: 800;
+}
+
+.lobby-stage-waiting {
+  margin-top: 2px;
+  color: var(--dim);
+}
+
+.lobby-stage-empty {
+  color: #6f6078;
+  font-style: italic;
+}

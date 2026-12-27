@@ -1,3 +1,4 @@
+import "./styles/index.css";
 import {
   Bot,
   createMatch,
@@ -46,6 +47,7 @@ import { TitleScreen } from "./ui/TitleScreen";
 //   settings (Atur ronde) / guide (Cara main) / customize (Ganti baju) / online (Main
 //   online), kembali dengan Esc
 //   online --server memulai ronde--> onlinePlaying --rangkaian selesai / Esc--> online
+//   online --Ganti baju di lobby--> onlineCustomize --Selesai / Esc--> online
 // Di belakang menu, arena tetap berjalan dengan bot saja (tanpa pemain keyboard).
 // Selama onlinePlaying, arena digambar dari snapshot server (OnlineRoundController) dan
 // ronde bot lokal tidak dijalankan.
@@ -56,7 +58,15 @@ import { TitleScreen } from "./ui/TitleScreen";
 // saat event roundEnded, dan dibuang saat kembali ke menu.
 
 /** Layar yang sedang aktif. */
-type AppMode = "title" | "settings" | "guide" | "customize" | "online" | "playing" | "onlinePlaying";
+type AppMode =
+  | "title"
+  | "settings"
+  | "guide"
+  | "customize"
+  | "online"
+  | "onlineCustomize"
+  | "playing"
+  | "onlinePlaying";
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
 const RESULT_DELAY_MS = 1500;
@@ -195,6 +205,13 @@ function handleScreenRequests(): void {
     showTitle();
   }
 
+  if (online.takeCustomizeRequest() && mode === "online") {
+    // Layar Ganti baju dibuka di atas lobby; koneksi room tetap hidup.
+    mode = "onlineCustomize";
+    online.hideForCustomize();
+    customize.open(1);
+  }
+
   if (settingsScreen.takeBackRequest()) {
     settings = settingsScreen.settings;
     settingsScreen.close();
@@ -210,7 +227,12 @@ function handleScreenRequests(): void {
 
   if (customize.takeBackRequest()) {
     customize.close();
-    showTitle();
+    if (mode === "onlineCustomize") {
+      mode = "online";
+      online.returnFromCustomize(loadLook(0));
+    } else {
+      showTitle();
+    }
   }
 
   if (menuRequested) {
