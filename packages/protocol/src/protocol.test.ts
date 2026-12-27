@@ -37,6 +37,12 @@ describe("parseClientMessage", () => {
     expect(parseClientMessage('{"type":"setReady","ready":true}')).toEqual({ type: "setReady", ready: true });
     expect(parseClientMessage('{"type":"leaveRoom"}')).toEqual({ type: "leaveRoom" });
     expect(parseClientMessage('{"type":"startRound"}')).toEqual({ type: "startRound" });
+    expect(parseClientMessage('{"type":"updateProfile","name":"Sari","look":{}}')).toEqual({
+      type: "updateProfile",
+      name: "Sari",
+      look: {},
+    });
+    expect(parseClientMessage('{"type":"updateProfile","name":"Sari","look":null}')).toBeNull();
     expect(parseClientMessage('{"type":"input","move":"left","bomb":true}')).toEqual({
       type: "input",
       move: "left",

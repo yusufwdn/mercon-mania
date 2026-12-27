@@ -18,6 +18,7 @@ import type { Snapshot } from "./snapshot";
 //                               B = slot 1       ------->  joined { code, slot 1 }
 //               <-------------  lobby { ... }    ------->  lobby { ... }
 //   setReady    ------------->  ...              ------->  lobby (semua klien)
+//   updateProfile ----------->  nama/baju baru   ------->  lobby (semua klien)
 //
 // Alur ronde (v0.5 langkah 2):
 //
@@ -32,7 +33,7 @@ import type { Snapshot } from "./snapshot";
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 2;
+export const PROTOCOL_VERSION = 3;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;
@@ -45,6 +46,7 @@ export type ClientMessage =
   | { type: "createRoom"; version: number; name: string; look: unknown }
   | { type: "joinRoom"; version: number; code: string; name: string; look: unknown }
   | { type: "setReady"; ready: boolean }
+  | { type: "updateProfile"; name: string; look: unknown }
   | { type: "updateSettings"; settings: RoomSettings }
   | { type: "startRound" }
   | { type: "input"; move: Direction | null; bomb: boolean }

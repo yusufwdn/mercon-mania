@@ -73,6 +73,11 @@ export function parseClientMessage(raw: string): ClientMessage | null {
     }
     case "setReady":
       return typeof data["ready"] === "boolean" ? { type: "setReady", ready: data["ready"] } : null;
+    case "updateProfile": {
+      const name = readName(data["name"]);
+      const look = readLook(data["look"]);
+      return name === null || look === undefined ? null : { type: "updateProfile", name, look };
+    }
     case "updateSettings":
       return typeof data["settings"] === "object" && data["settings"] !== null
         ? { type: "updateSettings", settings: parseRoomSettings(data["settings"]) }
