@@ -80,6 +80,24 @@ describe("RoomServer lobby", () => {
     expect(lastLobby(friend).members[1]?.ready).toBe(false);
   });
 
+  it("lets a member change name and look in the lobby without losing ready", () => {
+    const server = new RoomServer(steppingRandom());
+    const host = fakeClient(1);
+    const friend = fakeClient(2);
+    create(server, host, "Budi");
+    join(server, friend, "AAAAAA", "Sari");
+    send(server, friend, { type: "setReady", ready: true });
+
+    send(server, friend, { type: "updateProfile", name: "  Sari   Ayu ", look: { top: "koko" } });
+    const member = lastLobby(host).members[1];
+    expect(member?.name).toBe("Sari Ayu");
+    expect(member?.look).toEqual({ top: "koko" });
+    expect(member?.ready).toBe(true);
+
+    send(server, friend, { type: "updateProfile", name: "", look: {} });
+    expect(lastLobby(host).members[1]?.name).toBe("Pemain 2");
+  });
+
   it("moves the host to the lowest slot and reuses freed slots", () => {
     const server = new RoomServer(steppingRandom());
     const [a, b, c, d] = [fakeClient(1), fakeClient(2), fakeClient(3), fakeClient(4)];

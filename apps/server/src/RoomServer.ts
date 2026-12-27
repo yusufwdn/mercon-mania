@@ -72,6 +72,15 @@ export class RoomServer {
       case "setReady":
         this.withRoom(client, (room) => room.setReady(client.id, message.ready));
         return;
+      case "updateProfile":
+        this.withRoom(client, (room) => {
+          if (room.isPlaying) {
+            this.reject(client, "roundInProgress");
+            return false;
+          }
+          return room.updateProfile(client.id, message.name, message.look);
+        });
+        return;
       case "updateSettings":
         this.withRoom(client, (room) => {
           if (!room.updateSettings(client.id, message.settings)) {

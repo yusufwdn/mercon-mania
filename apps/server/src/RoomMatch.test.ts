@@ -88,6 +88,9 @@ describe("starting an online round", () => {
     const code = messagesOf(host, "lobby").at(-1)?.lobby.code ?? "";
     send(server, stranger, { type: "joinRoom", version: PROTOCOL_VERSION, code, name: "Asing", look: {} });
     expect(lastError(stranger)).toBe("roundInProgress");
+
+    send(server, friend, { type: "updateProfile", name: "Ganti", look: {} });
+    expect(lastError(friend)).toBe("roundInProgress");
   });
 
   it("gives compact player ids without bots", () => {

@@ -139,6 +139,23 @@ export class Room {
   }
 
   /**
+   * Mengganti nama dan baju anggota di lobby (tombol Ganti baju dan kolom nama di lobby).
+   * Nama dibersihkan seperti saat masuk room. Status siap tidak diubah: baju tidak
+   * memengaruhi permainan. Dipanggil RoomServer, yang sudah menolak perubahan selama
+   * room bermain (nama di HUD dan baju di arena dibaca sekali di awal rangkaian).
+   * Output false kalau klien bukan anggota.
+   */
+  updateProfile(clientId: number, rawName: string, look: unknown): boolean {
+    const member = this.findMember(clientId);
+    if (member === undefined) {
+      return false;
+    }
+    member.name = sanitizeName(rawName, `Pemain ${member.slot + 1}`);
+    member.look = look;
+    return true;
+  }
+
+  /**
    * Mengganti pengaturan ronde. Hanya host yang boleh. Semua status siap dikosongkan,
    * supaya tidak ada yang "sudah siap" untuk pengaturan yang belum ia lihat.
    * Output false kalau pengirimnya bukan host.
