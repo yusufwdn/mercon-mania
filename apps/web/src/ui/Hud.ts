@@ -1,6 +1,16 @@
 import { TICKS_PER_SECOND, TILE_UNITS, type GameMode, type GameState, type PlayerState } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
 import { DIFFICULTY_LABELS, type RoundSettings } from "../settings/roundSettings";
+import type { PlayerNamer } from "./labels";
+
+/** Kotak statistik satu pemain di HUD: elemen DOM dan id pemain yang ditampilkannya. */
+interface PlayerStatsBox {
+  element: HTMLElement;
+  playerId: number;
+}
+
+/** Nama pemain di HUD mode lokal: cukup nomor slot ("P3"), warnanya sudah membedakan. */
+const slotName: PlayerNamer = (playerId) => `P${playerId + 1}`;
 
 /**
  * Bar informasi di atas layar: judul dan nomor ronde, sisa waktu, jumlah pemain hidup
@@ -16,7 +26,8 @@ export class Hud {
   private readonly timer: HTMLElement;
   private readonly alive: HTMLElement;
   private readonly statsGroup: HTMLElement;
-  private playerStats: HTMLElement[] = [];
+  private playerStats: PlayerStatsBox[] = [];
+  private nameOf: PlayerNamer = slotName;
   private readonly help: HTMLElement;
   private readonly bar: HTMLElement;
   /** Bagian bantuan yang berubah per ronde (tombol, bot, seed), tanpa keterangan suara. */
@@ -46,14 +57,8 @@ export class Hud {
    * pemain keyboard bisa berubah lewat layar Atur ronde.
    */
   startRound(seed: number, settings: RoundSettings, roundText: string): void {
-    setText(this.round, roundText);
-    this.playerStats = [];
-    for (let index = 0; index < settings.humanCount; index++) {
-      const stats = createSpan("hud-player");
-      stats.style.borderColor = colorToCss(PLAYER_COLORS[index] ?? 0xffffff);
-      this.playerStats.push(stats);
-    }
-    this.statsGroup.replaceChildren(...this.playerStats);
+    const playerIds = Array.from({ length: settings.humanCount }, (_, index) => index);
+    this.setPlayers(roundText, playerIds, slotName);
 
     const parts = ["P1: W A S D + Spasi"];
     if (settings.humanCount >= 2) {
@@ -66,6 +71,27 @@ export class Hud {
     parts.push("R = peta baru", "Esc = menu", `seed ${seed}`);
     this.helpText = parts.join("  |  ");
     this.renderHelp();
+  }
+
+  /**
+   * Menyiapkan HUD untuk ronde online: satu kotak statistik untuk pemain di perangkat ini
+   * (`you`), nama dari lobby, dan teks bantuan tanpa tombol R (peta diganti server).
+   */
+  startOnlineRound(roundText: string, you: number, nameOf: PlayerNamer): void {
+    this.setPlayers(roundText, [you], nameOf);
+    this.helpText = "W A S D atau panah + Spasi atau Enter  |  Esc = keluar room";
+    this.renderHelp();
+  }
+
+  private setPlayers(roundText: string, playerIds: readonly number[], nameOf: PlayerNamer): void {
+    setText(this.round, roundText);
+    this.nameOf = nameOf;
+    this.playerStats = playerIds.map((playerId) => {
+      const element = createSpan("hud-player");
+      element.style.borderColor = colorToCss(PLAYER_COLORS[playerId] ?? 0xffffff);
+      return { element, playerId };
+    });
+    this.statsGroup.replaceChildren(...this.playerStats.map((box) => box.element));
   }
 
   /**
@@ -91,11 +117,11 @@ export class Hud {
   /** Menyamakan isi HUD dengan state terbaru. */
   update(state: GameState): void {
     setText(this.timer, state.phase === "ended" ? "Selesai" : formatTimeLeft(state));
-    setText(this.alive, state.mode === "thr" ? describeLeader(state) : describeAlive(state));
-    this.playerStats.forEach((element, index) => {
-      const player = state.players[index];
-      setText(element, player === undefined ? "" : describePlayer(player, state.mode));
-    });
+    setText(this.alive, state.mode === "thr" ? describeLeader(state, this.nameOf) : describeAlive(state));
+    for (const box of this.playerStats) {
+      const player = state.players[box.playerId];
+      setText(box.element, player === undefined ? "" : describePlayer(player, state.mode, this.nameOf));
+    }
   }
 }
 
@@ -121,12 +147,12 @@ function describeAlive(state: GameState): string {
  * Pemegang amplop terbanyak di mode THR, misalnya "Terbanyak P3: 12" atau "Terbanyak P1,
  * P4: 5" kalau seri. Sebelum ada yang punya amplop: "Belum ada amplop".
  */
-function describeLeader(state: GameState): string {
+function describeLeader(state: GameState, nameOf: PlayerNamer): string {
   const best = Math.max(0, ...state.players.map((player) => player.envelopes));
   if (best === 0) {
     return "Belum ada amplop";
   }
-  const leaders = state.players.filter((player) => player.envelopes === best).map((player) => `P${player.id + 1}`);
+  const leaders = state.players.filter((player) => player.envelopes === best).map((player) => nameOf(player.id));
   return `Terbanyak ${leaders.join(", ")}: ${best}`;
 }
 
@@ -135,8 +161,9 @@ function describeLeader(state: GameState): string {
  * 100 unit/tick x 60 / 1200 = 5. Di mode THR jumlah amplop ditulis paling depan, dan
  * pemain gosong menampilkan hitung mundur muncul kembali (riseTicks 100 -> "muncul 2").
  */
-function describePlayer(player: PlayerState, mode: GameMode): string {
-  const label = mode === "thr" ? `P${player.id + 1}  Amplop ${player.envelopes}` : `P${player.id + 1}`;
+function describePlayer(player: PlayerState, mode: GameMode, nameOf: PlayerNamer): string {
+  const name = nameOf(player.id);
+  const label = mode === "thr" ? `${name}  Amplop ${player.envelopes}` : name;
   if (player.status === "burned") {
     if (mode === "thr") {
       return `${label}  gosong, muncul ${Math.ceil(player.riseTicks / TICKS_PER_SECOND)}`;

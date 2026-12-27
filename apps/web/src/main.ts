@@ -21,12 +21,13 @@ import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } f
 import { describeSettings, matchConfigFor } from "./settings/roundSettings";
 import { loadSettings } from "./settings/settingsStorage";
 import { applyUrlOverrides } from "./settings/urlOverrides";
+import { OnlineRoundController } from "./online/OnlineRoundController";
 import { readRoomCodeFromUrl } from "./online/onlineStorage";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
 import { GuideScreen } from "./ui/GuideScreen";
 import { Banner } from "./ui/Banner";
 import { Hud } from "./ui/Hud";
-import { HAZARD_TEXT, roundLabel, THR_INTRO } from "./ui/labels";
+import { HAZARD_TEXT, playerLabel, roundLabel, THR_INTRO } from "./ui/labels";
 import { OnlineScreen } from "./ui/OnlineScreen";
 import { ResultOverlay } from "./ui/ResultOverlay";
 import { SettingsScreen } from "./ui/SettingsScreen";
@@ -44,15 +45,18 @@ import { TitleScreen } from "./ui/TitleScreen";
 //     v  |
 //   settings (Atur ronde) / guide (Cara main) / customize (Ganti baju) / online (Main
 //   online), kembali dengan Esc
+//   online --server memulai ronde--> onlinePlaying --rangkaian selesai / Esc--> online
 // Di belakang menu, arena tetap berjalan dengan bot saja (tanpa pemain keyboard).
+// Selama onlinePlaying, arena digambar dari snapshot server (OnlineRoundController) dan
+// ronde bot lokal tidak dijalankan.
 // Membuka halaman dengan ?seed= langsung masuk playing, untuk dev. Membuka link undangan
-// ?room=KTPB langsung membuka layar Main online dengan kode terisi.
+// ?room=KTPB7X langsung membuka layar Main online dengan kode terisi.
 //
 // Satu "rangkaian" adalah beberapa ronde dengan skor (series.ts di game). Skor dicatat
 // saat event roundEnded, dan dibuang saat kembali ke menu.
 
 /** Layar yang sedang aktif. */
-type AppMode = "title" | "settings" | "guide" | "customize" | "online" | "playing";
+type AppMode = "title" | "settings" | "guide" | "customize" | "online" | "playing" | "onlinePlaying";
 
 /** Jeda antara ronde selesai dan layar hasil muncul, supaya animasi gosong terlihat. */
 const RESULT_DELAY_MS = 1500;
@@ -70,6 +74,8 @@ let roundEndedAtMs: number | null = null;
 /** Diisi tombol R dan Esc, dikerjakan di awal frame berikutnya. */
 let newMapRequested = false;
 let menuRequested = false;
+/** Diisi Esc selama ronde online: keluar room, dikerjakan di awal frame berikutnya. */
+let leaveOnlineRequested = false;
 /** Bot untuk slot setelah pemain keyboard. Dibuat ulang setiap ronde di startMatch(). */
 let bots: Bot[] = [];
 /** Skor rangkaian ronde yang sedang dimainkan, null di menu. */
@@ -92,6 +98,7 @@ const customize = new CustomizeScreen(document.body);
 const online = new OnlineScreen(document.body);
 const keyboard = new KeyboardInput(window);
 const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
+const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, keyboard, online });
 
 const seedFromUrl = readSeedFromUrl();
 if (seedFromUrl !== null) {
@@ -112,6 +119,9 @@ if (roomFromUrl !== null) {
 view.resize();
 view.start((timeMs) => {
   handleScreenRequests();
+  if (handleOnlineFrame(timeMs)) {
+    return;
+  }
 
   runner.advance(timeMs, collectInputs);
   const events = runner.drainEvents();
@@ -132,6 +142,10 @@ view.start((timeMs) => {
 
 window.addEventListener("resize", () => view.resize());
 window.addEventListener("keydown", (event) => {
+  if (mode === "onlinePlaying" && event.code === "Escape") {
+    leaveOnlineRequested = true;
+    return;
+  }
   if (mode !== "playing") {
     return;
   }
@@ -206,10 +220,52 @@ function handleScreenRequests(): void {
     showTitle();
   }
 
-  if (newMapRequested || overlay.takeContinueRequest()) {
+  // Layar hasil mode online tidak punya tombol lanjut, jadi permintaannya dibuang di sana.
+  const continueRequested = overlay.takeContinueRequest() && mode === "playing";
+  if (newMapRequested || continueRequested) {
     newMapRequested = false;
     startNextRound();
   }
+}
+
+/**
+ * Bagian frame untuk mode online. Dipanggil setiap frame setelah handleScreenRequests().
+ * Output: true kalau frame ini sudah digambar oleh ronde online, jadi ronde bot lokal
+ * tidak perlu dijalankan dan digambar.
+ */
+function handleOnlineFrame(timeMs: number): boolean {
+  if (mode !== "online" && mode !== "onlinePlaying") {
+    return false;
+  }
+  const started = onlineRounds.processMessages(timeMs);
+  if (started && mode === "online") {
+    mode = "onlinePlaying";
+    online.hideForRound();
+  }
+  if (mode !== "onlinePlaying") {
+    return false;
+  }
+  if (leaveOnlineRequested) {
+    leaveOnlineRequested = false;
+    online.leaveRoom();
+    returnToOnlineScreen();
+    return false;
+  }
+  if (!online.isInRoom || !online.isRoomPlaying) {
+    // Rangkaian selesai (server mengirim lobby lagi) atau koneksi putus.
+    returnToOnlineScreen();
+    return false;
+  }
+  onlineRounds.frame(timeMs);
+  return true;
+}
+
+/** Meninggalkan tampilan ronde online: arena kembali ke ronde bot di belakang layar Main online. */
+function returnToOnlineScreen(): void {
+  mode = "online";
+  onlineRounds.stop();
+  runner.reset(startMatch(createRandomSeed(), 0));
+  online.showAfterRound();
 }
 
 /**
@@ -329,7 +385,11 @@ function trackRoundEnd(events: readonly GameEvent[], timeMs: number): void {
 function showResultWhenReady(state: GameState, timeMs: number): void {
   const delayPassed = roundEndedAtMs !== null && timeMs - roundEndedAtMs >= RESULT_DELAY_MS;
   if (delayPassed && !overlay.isVisible && state.result !== null && series !== null) {
-    overlay.show(state.result, matchHumans, series);
+    const nextHint =
+      seriesChampion(series) === null
+        ? `Spasi atau Enter: ${roundLabel(series).toLowerCase()}  |  Esc: menu`
+        : "Spasi atau Enter: main lagi dari awal  |  Esc: menu";
+    overlay.show(state.result, series, (playerId) => playerLabel(playerId, matchHumans), nextHint);
   }
 }
 

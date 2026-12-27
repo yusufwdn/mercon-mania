@@ -1,0 +1,72 @@
+import type { GameEvent, GameState, SeriesState } from "@mercon-mania/game";
+import { fromSnapshot, type RoundPlayer, type Snapshot } from "@mercon-mania/protocol";
+import { ServerClock } from "./ServerClock";
+import { SnapshotBuffer, type SnapshotSample } from "./SnapshotBuffer";
+
+/** Isi pesan roundStarted yang dibutuhkan OnlineMatch. */
+export interface RoundStart {
+  seed: number;
+  players: RoundPlayer[];
+  you: number;
+  series: SeriesState;
+  snapshot: Snapshot;
+}
+
+/**
+ * Satu ronde online di sisi klien: menerima snapshot dari server dan memberi state yang
+ * harus digambar setiap frame. Klien tidak menjalankan tick() sendiri di langkah ini;
+ * semua keputusan dari server (keputusan v0.5 3A), klien hanya menghaluskan gambarnya.
+ *
+ * Dibuat main.ts saat pesan roundStarted tiba, dibuang saat ronde berikutnya dimulai
+ * atau pemain keluar room.
+ *
+ *   snapshot tiba -> receive() -> ServerClock.observe + SnapshotBuffer.push
+ *   setiap frame  -> frame()   -> ServerClock.renderTick -> SnapshotBuffer.sample
+ */
+export class OnlineMatch {
+  readonly seed: number;
+  readonly players: readonly RoundPlayer[];
+  readonly you: number;
+  /** Skor sebelum ronde ini; diganti skor baru saat roundOver tiba. */
+  series: SeriesState;
+  private readonly clock = new ServerClock();
+  private readonly buffer: SnapshotBuffer;
+
+  constructor(start: RoundStart, nowMs: number) {
+    this.seed = start.seed;
+    this.players = start.players;
+    this.you = start.you;
+    this.series = start.series;
+    const initial = fromSnapshot(start.snapshot);
+    this.buffer = new SnapshotBuffer(initial);
+    this.clock.observe(initial.tick, nowMs);
+  }
+
+  /**
+   * State terbaru yang diterima. Tepat setelah roundStarted ini state awal ronde, yang
+   * dipakai untuk GameView.showMatch().
+   */
+  get latestState(): GameState {
+    return this.buffer.latest;
+  }
+
+  /** Nama pemain untuk HUD dan layar hasil. Bot diberi tanda "(bot)". */
+  nameOf(playerId: number): string {
+    const player = this.players.find((candidate) => candidate.playerId === playerId);
+    if (player === undefined) {
+      return `P${playerId + 1}`;
+    }
+    return player.bot ? `${player.name} (bot)` : player.name;
+  }
+
+  /** Mencatat snapshot yang baru tiba. */
+  receive(snapshot: Snapshot, events: GameEvent[], nowMs: number): void {
+    this.clock.observe(snapshot.tick, nowMs);
+    this.buffer.push(fromSnapshot(snapshot), events);
+  }
+
+  /** State dan event untuk digambar pada waktu lokal `nowMs`. */
+  frame(nowMs: number): SnapshotSample {
+    return this.buffer.sample(this.clock.renderTick(nowMs));
+  }
+}

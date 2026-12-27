@@ -1,6 +1,6 @@
 import { seriesChampion, winsNeeded, type RoundResult, type SeriesState } from "@mercon-mania/game";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
-import { playerLabel, roundLabel } from "./labels";
+import type { PlayerNamer } from "./labels";
 
 /** Tombol untuk lanjut ke ronde berikutnya: tombol mercon P1 dan P2. */
 const CONTINUE_KEYS = new Set(["Space", "Enter"]);
@@ -53,25 +53,30 @@ export class ResultOverlay {
 
   /**
    * Menampilkan hasil ronde dan skor. `series` adalah skor SETELAH ronde ini dicatat.
-   * humanCount dipakai untuk menandai bot, misalnya "P3 (bot) menang!".
+   * `nameOf` memberi nama setiap pemain ("P3 (bot)" di lokal, nama lobby di online), dan
+   * `hint` adalah baris petunjuk di bawah, misalnya "Spasi atau Enter: ronde 2 dari 3".
    */
-  show(result: RoundResult, humanCount: number, series: SeriesState): void {
-    const round = describeResult(result, humanCount);
+  show(result: RoundResult, series: SeriesState, nameOf: PlayerNamer, hint: string): void {
+    const round = describeResult(result, nameOf);
     const champion = seriesChampion(series);
-    const tally = envelopeTally(result, humanCount);
+    const tally = envelopeTally(result, nameOf);
     if (champion === null) {
       this.setTitle(round.text, round.color);
       this.subtitle.textContent = tally;
-      this.hint.textContent = `Spasi atau Enter: ${roundLabel(series).toLowerCase()}  |  Esc: menu`;
     } else {
-      this.setTitle(`${playerLabel(champion, humanCount)} juara!`, playerColor(champion));
+      this.setTitle(`${nameOf(champion)} juara!`, playerColor(champion));
       this.subtitle.textContent = tally === "" ? round.text : `${round.text}  ${tally}`;
-      this.hint.textContent = "Spasi atau Enter: main lagi dari awal  |  Esc: menu";
     }
-    this.renderStandings(series, humanCount, champion);
+    this.hint.textContent = hint;
+    this.renderStandings(series, nameOf, champion);
     this.root.hidden = false;
     this.visible = true;
     this.continueRequested = false;
+  }
+
+  /** Mengganti baris petunjuk saja, misalnya hitung mundur ronde berikutnya di mode online. */
+  setHint(hint: string): void {
+    this.hint.textContent = hint;
   }
 
   private setTitle(text: string, color: string): void {
@@ -84,14 +89,14 @@ export class ResultOverlay {
    * dibutuhkan untuk juara (lebih banyak kalau ada yang menang lebih dari itu di ronde
    * penentuan). Juara diberi kelas "champion".
    */
-  private renderStandings(series: SeriesState, humanCount: number, champion: number | null): void {
+  private renderStandings(series: SeriesState, nameOf: PlayerNamer, champion: number | null): void {
     const pipCount = Math.max(winsNeeded(series.totalRounds), ...series.wins);
     const rows = series.wins.map((wins, playerId) => {
       const row = document.createElement("div");
       row.className = playerId === champion ? "result-row champion" : "result-row";
       const name = document.createElement("span");
       name.className = "result-name";
-      name.textContent = playerLabel(playerId, humanCount);
+      name.textContent = nameOf(playerId);
       name.style.borderColor = playerColor(playerId);
       const pips = document.createElement("span");
       for (let i = 0; i < pipCount; i++) {
@@ -123,17 +128,17 @@ export class ResultOverlay {
 }
 
 /** Kalimat dan warna judul untuk setiap jenis hasil. */
-function describeResult(result: RoundResult, humanCount: number): { text: string; color: string } {
+function describeResult(result: RoundResult, nameOf: PlayerNamer): { text: string; color: string } {
   switch (result.reason) {
     case "lastStanding":
       return {
-        text: `${playerLabel(result.winnerId, humanCount)} menang!`,
+        text: `${nameOf(result.winnerId)} menang!`,
         color: playerColor(result.winnerId),
       };
     case "allBurned":
       return { text: "Seri! Semua gosong.", color: "#ffd166" };
     case "timeUp": {
-      const names = result.survivorIds.map((id) => playerLabel(id, humanCount)).join(", ");
+      const names = result.survivorIds.map((id) => nameOf(id)).join(", ");
       const text =
         result.survivorIds.length === 1
           ? `Waktu habis! ${names} bertahan sampai akhir.`
@@ -141,7 +146,7 @@ function describeResult(result: RoundResult, humanCount: number): { text: string
       return { text, color: "#ffd166" };
     }
     case "mostEnvelopes":
-      return describeEnvelopeResult(result.leaderIds, result.envelopes, humanCount);
+      return describeEnvelopeResult(result.leaderIds, result.envelopes, nameOf);
   }
 }
 
@@ -152,17 +157,17 @@ function describeResult(result: RoundResult, humanCount: number): { text: string
 function describeEnvelopeResult(
   leaderIds: readonly number[],
   envelopes: readonly number[],
-  humanCount: number,
+  nameOf: PlayerNamer,
 ): { text: string; color: string } {
   const best = Math.max(0, ...envelopes);
   const winner = leaderIds.length === 1 ? leaderIds[0] : undefined;
   if (winner !== undefined) {
-    return { text: `${playerLabel(winner, humanCount)} menang! ${best} amplop`, color: playerColor(winner) };
+    return { text: `${nameOf(winner)} menang! ${best} amplop`, color: playerColor(winner) };
   }
   if (best === 0) {
     return { text: "Seri! Tidak ada yang dapat amplop.", color: "#ffd166" };
   }
-  const names = leaderIds.map((id) => playerLabel(id, humanCount)).join(", ");
+  const names = leaderIds.map((id) => nameOf(id)).join(", ");
   return { text: `Seri! ${names} sama-sama ${best} amplop.`, color: "#ffd166" };
 }
 
@@ -170,14 +175,14 @@ function describeEnvelopeResult(
  * Perolehan amplop semua pemain di mode THR, urut dari yang terbanyak, misalnya
  * "Amplop: P3 (bot) 14, P1 9, P2 (bot) 3". String kosong untuk hasil mode lain.
  */
-function envelopeTally(result: RoundResult, humanCount: number): string {
+function envelopeTally(result: RoundResult, nameOf: PlayerNamer): string {
   if (result.reason !== "mostEnvelopes") {
     return "";
   }
   const entries = result.envelopes
     .map((count, playerId) => ({ count, playerId }))
     .sort((a, b) => b.count - a.count || a.playerId - b.playerId);
-  return `Amplop: ${entries.map((entry) => `${playerLabel(entry.playerId, humanCount)} ${entry.count}`).join(", ")}`;
+  return `Amplop: ${entries.map((entry) => `${nameOf(entry.playerId)} ${entry.count}`).join(", ")}`;
 }
 
 /** Warna slot pemain dalam format CSS, sama dengan cincin di bawah kakinya. */

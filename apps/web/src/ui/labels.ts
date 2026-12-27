@@ -26,8 +26,14 @@ export const HAZARD_TEXT: Readonly<Record<HazardKind, { intro: string; warning: 
 export const THR_INTRO = "Kumpulkan amplop THR sebanyak-banyaknya";
 
 /**
- * Nama pemain di HUD dan layar hasil. Pemain keyboard selalu di slot depan (id 0 dan 1),
- * jadi pemain dengan id >= jumlah manusia adalah bot.
+ * Fungsi pemberi nama pemain untuk HUD dan layar hasil. Mode lokal memakai playerLabel
+ * ("P3 (bot)"), mode online memakai nama dari lobby ("Sari").
+ */
+export type PlayerNamer = (playerId: number) => string;
+
+/**
+ * Nama pemain di mode lokal. Pemain keyboard selalu di slot depan (id 0 dan 1), jadi
+ * pemain dengan id >= jumlah manusia adalah bot.
  * Contoh dengan 1 manusia: id 0 -> "P1", id 2 -> "P3 (bot)".
  */
 export function playerLabel(playerId: number, humanCount: number): string {

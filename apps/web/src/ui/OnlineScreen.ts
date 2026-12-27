@@ -10,20 +10,26 @@ import {
   type LobbyState,
   type ServerMessage,
 } from "@mercon-mania/protocol";
-import { clothHex, defaultLook, parseLook } from "../character/look";
+import { defaultLook, parseLook } from "../character/look";
 import { loadLook } from "../character/lookStorage";
 import { RoomConnection } from "../net/RoomConnection";
 import { inviteLink, serverUrl } from "../net/serverUrl";
+import type { OnlineInput } from "../online/onlineInput";
 import { loadName, saveName, writeRoomCodeToUrl } from "../online/onlineStorage";
-import { describeRoomSettings } from "../settings/roundSettings";
+import { LobbyStage, type LobbySlot } from "../render/LobbyStage";
+import { RoomSettingsPanel } from "./RoomSettingsPanel";
 
 /**
  * Bagian layar yang tampil:
  * - entry: isi nama, lalu Bikin room atau ketik kode dan Gabung.
  * - connecting: menunggu server menjawab.
- * - lobby: sudah di dalam room, melihat anggota lain dan menekan Siap.
+ * - lobby: sudah di dalam room. Selama ronde berjalan fasenya tetap lobby, hanya layarnya
+ *   disembunyikan (hideForRound), karena koneksi dan keanggotaan room tetap sama.
  */
 type Phase = "entry" | "connecting" | "lobby";
+
+/** Pesan ronde yang diteruskan ke main.ts, bukan ditangani layar lobby. */
+export type GameMessage = Extract<ServerMessage, { type: "roundStarted" | "snapshot" | "roundOver" }>;
 
 /** Teks untuk setiap penolakan dari server. */
 const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
@@ -31,17 +37,22 @@ const ERROR_TEXT: Readonly<Record<ErrorCode, string>> = {
   versionMismatch: "Versi game beda dengan server. Muat ulang halaman.",
   roomNotFound: "Room tidak ditemukan. Cek lagi kodenya.",
   roomFull: "Room sudah penuh (8 pemain).",
-  notHost: "Hanya host yang boleh mengubah pengaturan.",
+  notHost: "Hanya host yang boleh melakukan itu.",
   notInRoom: "Kamu belum masuk room.",
   alreadyInRoom: "Kamu sudah ada di room.",
+  notReady: "Tunggu semua pemain siap dulu.",
+  notEnoughPlayers: "Butuh minimal 2 pemain, atau isi slot kosong dengan bot.",
+  roundInProgress: "Room ini sedang bermain. Tunggu rangkaian rondenya selesai.",
 };
 
 /**
- * Layar Main online: masuk room dan menunggu di lobby (keputusan v0.5 4A).
+ * Layar Main online: masuk room, menunggu di lobby, dan (untuk host) mengatur dan memulai
+ * ronde (keputusan v0.5 4A).
  *
- * Dibuat sekali dari main.ts. Koneksi ke server baru dibuka saat pemain menekan Bikin
- * room atau Gabung, dan ditutup saat keluar dari layar ini, jadi membuka layar judul
- * tanpa server yang jalan tidak memunculkan error.
+ * Dibuat sekali dari main.ts. Layar ini pemilik koneksi ke server: koneksi dibuka saat
+ * pemain menekan Bikin room atau Gabung, tetap hidup selama ronde online, dan ditutup
+ * saat keluar room. Pesan ronde (roundStarted, snapshot, roundOver) tidak ditangani di
+ * sini, tetapi diantrekan untuk main.ts (takeGameMessages).
  *
  * Seperti layar lain, kembali ke layar judul hanya dicatat (takeBackRequest) dan
  * dikerjakan main.ts di awal frame.
@@ -58,18 +69,21 @@ export class OnlineScreen {
   private readonly status: HTMLElement;
   private readonly roomTitle: HTMLElement;
   private readonly linkText: HTMLElement;
-  private readonly settingsText: HTMLElement;
-  private readonly memberList: HTMLElement;
+  private readonly stageBox: HTMLElement;
+  private readonly settingsPanel: RoomSettingsPanel;
   private readonly readyButton: HTMLButtonElement;
-  private readonly readyCount: HTMLElement;
+  private readonly startButton: HTMLButtonElement;
+  private readonly lobbyNote: HTMLElement;
 
   private visible = false;
   private backRequested = false;
   private phase: Phase = "entry";
   private connection: RoomConnection | null = null;
+  private stage: LobbyStage | null = null;
   /** Slot milik pemain ini di room, null sebelum pesan "joined". */
   private mySlot: number | null = null;
   private lobby: LobbyState | null = null;
+  private gameMessages: GameMessage[] = [];
 
   constructor(parent: HTMLElement) {
     this.root = document.createElement("div");
@@ -94,38 +108,49 @@ export class OnlineScreen {
     this.roomTitle = document.createElement("h3");
     this.linkText = document.createElement("p");
     this.linkText.className = "menu-note online-link";
-    this.settingsText = document.createElement("p");
-    this.settingsText.className = "online-settings";
-    this.memberList = document.createElement("ol");
-    this.memberList.className = "online-members";
+    this.stageBox = document.createElement("div");
+    this.stageBox.className = "lobby-stage";
+    this.settingsPanel = new RoomSettingsPanel((settings) => this.connection?.send({ type: "updateSettings", settings }));
     this.readyButton = createButton("Siap", () => this.toggleReady());
-    this.readyCount = document.createElement("span");
-    this.readyCount.className = "menu-note";
+    this.startButton = createButton("Mulai", () => this.connection?.send({ type: "startRound" }));
+    this.startButton.classList.add("online-start");
+    this.lobbyNote = document.createElement("span");
+    this.lobbyNote.className = "menu-note";
     this.lobbyView = this.buildLobby();
 
     this.status = document.createElement("p");
     this.status.className = "online-status";
 
     box.append(heading, this.entry, this.lobbyView, this.status);
-    this.showPhase("entry");
     this.root.append(box);
     parent.append(this.root);
+    this.showPhase("entry");
 
     window.addEventListener("keydown", (event) => {
       if (this.visible && event.code === "Escape") {
         this.goBack();
       }
     });
+    window.addEventListener("resize", () => this.stage?.resize());
   }
 
   get isVisible(): boolean {
     return this.visible;
   }
 
+  /** Sudah di dalam room (lobby atau sedang bermain), dengan koneksi yang masih hidup. */
+  get isInRoom(): boolean {
+    return this.phase === "lobby";
+  }
+
+  /** Room sedang menjalankan rangkaian ronde. */
+  get isRoomPlaying(): boolean {
+    return this.lobby?.playing === true;
+  }
+
   /** Membuka layar. `roomCode` dari link undangan (?room=) langsung mengisi kolom kode. */
   open(roomCode: string | null): void {
-    this.root.hidden = false;
-    this.visible = true;
+    this.showRoot();
     this.backRequested = false;
     this.nameInput.value = loadName();
     this.codeInput.value = roomCode ?? "";
@@ -137,9 +162,44 @@ export class OnlineScreen {
   /** Menutup layar dan koneksinya. */
   close(): void {
     this.disconnect();
-    this.root.hidden = true;
-    this.visible = false;
+    this.hideRoot();
     this.backRequested = false;
+  }
+
+  /** Ronde online dimulai: sembunyikan lobby tetapi pertahankan koneksi. */
+  hideForRound(): void {
+    this.hideRoot();
+  }
+
+  /**
+   * Kembali menampilkan layar setelah ronde: lobby kalau masih di room, atau entry dengan
+   * pesan kenapa keluar (misalnya koneksi putus).
+   */
+  showAfterRound(): void {
+    this.showRoot();
+    this.showPhase(this.phase === "lobby" ? "lobby" : "entry");
+    if (this.lobby !== null && this.phase === "lobby") {
+      this.renderLobby(this.lobby);
+    }
+  }
+
+  /** Pemain menekan Esc di tengah ronde: keluar room (kursinya diambil bot) lalu tampilkan entry. */
+  leaveRoom(): void {
+    this.connection?.send({ type: "leaveRoom" });
+    this.returnToEntry("");
+    this.showRoot();
+  }
+
+  /** Mengirim input pemain ke server selama ronde. */
+  sendInput(input: OnlineInput): void {
+    this.connection?.send({ type: "input", move: input.move, bomb: input.bomb });
+  }
+
+  /** Pesan ronde yang tiba sejak panggilan terakhir, urut kedatangan, lalu dikosongkan. */
+  takeGameMessages(): GameMessage[] {
+    const messages = this.gameMessages;
+    this.gameMessages = [];
+    return messages;
   }
 
   /** True sekali setelah pemain minta kembali ke layar judul. */
@@ -165,8 +225,13 @@ export class OnlineScreen {
     const header = document.createElement("div");
     header.className = "online-room-header";
     header.append(this.roomTitle, createButton("Salin link", () => void this.copyLink()));
-    const actions = createActions(this.readyCount, this.readyButton, createButton("Keluar (Esc)", () => this.goBack()));
-    section.append(header, this.linkText, this.settingsText, this.memberList, actions);
+    const actions = createActions(
+      this.lobbyNote,
+      this.readyButton,
+      this.startButton,
+      createButton("Keluar (Esc)", () => this.goBack()),
+    );
+    section.append(header, this.linkText, this.stageBox, actions, this.settingsPanel.element);
     return section;
   }
 
@@ -183,7 +248,7 @@ export class OnlineScreen {
     }
     const code = normalizeRoomCode(this.codeInput.value);
     if (code === null) {
-      this.setStatus(`Kode room terdiri dari ${ROOM_CODE_LENGTH} huruf, misalnya KTPB.`);
+      this.setStatus(`Kode room terdiri dari ${ROOM_CODE_LENGTH} huruf atau angka, misalnya KTPB7X.`);
       this.codeInput.focus();
       return;
     }
@@ -223,14 +288,23 @@ export class OnlineScreen {
         return;
       case "lobby":
         this.lobby = message.lobby;
-        this.showPhase("lobby");
-        this.renderLobby(message.lobby);
+        if (this.phase !== "lobby") {
+          this.showPhase("lobby");
+        }
+        if (this.visible) {
+          this.renderLobby(message.lobby);
+        }
         return;
       case "left":
         this.returnToEntry("");
         return;
       case "error":
         this.handleError(message.error);
+        return;
+      case "roundStarted":
+      case "snapshot":
+      case "roundOver":
+        this.gameMessages.push(message);
         return;
     }
   }
@@ -293,50 +367,49 @@ export class OnlineScreen {
   }
 
   private renderLobby(lobby: LobbyState): void {
+    const isHost = this.mySlot === lobby.hostSlot;
     this.roomTitle.textContent = `Room ${lobby.code}`;
     this.linkText.textContent = `Ajak teman: ${inviteLink(window.location, lobby.code)}`;
-    this.settingsText.textContent = `Diatur host: ${describeRoomSettings(lobby.settings)}`;
-    this.memberList.replaceChildren(...this.buildMemberRows(lobby));
+    this.ensureStage().setSlots(this.buildSlots(lobby), lobby.settings.fillWithBots ? "bot" : "kosong");
+    this.settingsPanel.render(lobby.settings, isHost && !lobby.playing);
+
     const me = this.findMe();
+    this.readyButton.hidden = isHost;
     this.readyButton.textContent = me?.ready === true ? "Batal siap" : "Siap";
-    const readyMembers = lobby.members.filter((member) => member.ready).length;
-    this.readyCount.textContent = `${readyMembers} dari ${lobby.members.length} siap`;
+    this.startButton.hidden = !isHost;
+    const blocker = startBlocker(lobby);
+    this.startButton.disabled = blocker !== null || lobby.playing;
+    this.lobbyNote.textContent = lobby.playing ? "Sedang bermain..." : (blocker ?? "Semua siap!");
   }
 
-  /** Satu baris per slot P1-P8: anggota yang ada, atau slot kosong. */
-  private buildMemberRows(lobby: LobbyState): HTMLElement[] {
-    const rows: HTMLElement[] = [];
-    for (let slot = 0; slot < MAX_ROOM_PLAYERS; slot++) {
+  /** Isi 8 panggung karakter dari anggota lobby. */
+  private buildSlots(lobby: LobbyState): (LobbySlot | null)[] {
+    return Array.from({ length: MAX_ROOM_PLAYERS }, (_, slot) => {
       const member = lobby.members.find((candidate) => candidate.slot === slot);
-      rows.push(member === undefined ? this.buildEmptyRow(slot, lobby) : this.buildMemberRow(member, lobby));
+      if (member === undefined) {
+        return null;
+      }
+      const tags = [slot === lobby.hostSlot ? "host" : "", slot === this.mySlot ? "kamu" : ""]
+        .filter((tag) => tag !== "")
+        .join(", ");
+      // Host tidak menekan Siap: menekan Mulai sudah berarti siap.
+      const ready = member.ready || slot === lobby.hostSlot;
+      return { look: parseLook(member.look) ?? defaultLook(slot), name: member.name, tags, ready };
+    });
+  }
+
+  /** Panggung karakter dibuat saat lobby pertama kali tampil, dan dilepas saat lobby disembunyikan. */
+  private ensureStage(): LobbyStage {
+    if (this.stage === null) {
+      this.stage = new LobbyStage(this.stageBox);
+      this.stage.start();
     }
-    return rows;
+    return this.stage;
   }
 
-  private buildMemberRow(member: LobbyMember, lobby: LobbyState): HTMLElement {
-    const row = document.createElement("li");
-    const look = parseLook(member.look) ?? defaultLook(member.slot);
-    const swatch = document.createElement("span");
-    swatch.className = "online-swatch";
-    swatch.style.background = `#${clothHex(look.topColor).toString(16).padStart(6, "0")}`;
-    const name = document.createElement("span");
-    name.className = "online-member-name";
-    const tags = [member.slot === lobby.hostSlot ? "host" : "", member.slot === this.mySlot ? "kamu" : ""]
-      .filter((tag) => tag !== "")
-      .join(", ");
-    name.textContent = `P${member.slot + 1}  ${member.name}${tags === "" ? "" : `  (${tags})`}`;
-    const ready = document.createElement("span");
-    ready.className = member.ready ? "online-ready" : "online-waiting";
-    ready.textContent = member.ready ? "Siap" : "Belum siap";
-    row.append(swatch, name, ready);
-    return row;
-  }
-
-  private buildEmptyRow(slot: number, lobby: LobbyState): HTMLElement {
-    const row = document.createElement("li");
-    row.className = "online-empty";
-    row.textContent = `P${slot + 1}  ${lobby.settings.fillWithBots ? "kosong, diisi bot" : "kosong"}`;
-    return row;
+  private releaseStage(): void {
+    this.stage?.dispose();
+    this.stage = null;
   }
 
   private findMe(): LobbyMember | undefined {
@@ -350,6 +423,20 @@ export class OnlineScreen {
     for (const control of this.entry.querySelectorAll<HTMLInputElement | HTMLButtonElement>("input, button")) {
       control.disabled = phase === "connecting";
     }
+    if (phase !== "lobby") {
+      this.releaseStage();
+    }
+  }
+
+  private showRoot(): void {
+    this.root.hidden = false;
+    this.visible = true;
+  }
+
+  private hideRoot(): void {
+    this.root.hidden = true;
+    this.visible = false;
+    this.releaseStage();
   }
 
   private setStatus(text: string): void {
@@ -361,7 +448,23 @@ export class OnlineScreen {
     this.connection = null;
     this.mySlot = null;
     this.lobby = null;
+    this.gameMessages = [];
   }
+}
+
+/**
+ * Alasan host belum bisa menekan Mulai, sama dengan pemeriksaan server (Room.startSeries),
+ * atau null kalau sudah bisa. Ditampilkan di samping tombol supaya host tahu menunggu apa.
+ */
+function startBlocker(lobby: LobbyState): string | null {
+  const waiting = lobby.members.filter((member) => member.slot !== lobby.hostSlot && !member.ready);
+  if (waiting.length > 0) {
+    return `Menunggu ${waiting.map((member) => member.name).join(", ")} siap`;
+  }
+  if (!lobby.settings.fillWithBots && lobby.members.length < 2) {
+    return "Butuh minimal 2 pemain atau nyalakan bot";
+  }
+  return null;
 }
 
 function createInput(placeholder: string, maxLength: number): HTMLInputElement {

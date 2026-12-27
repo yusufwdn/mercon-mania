@@ -369,7 +369,7 @@
         margin-top: 20px;
       }
       .online-box {
-        width: 640px;
+        width: 900px;
       }
       .online-box input {
         font: inherit;
@@ -405,42 +405,79 @@
         margin: 6px 0 0;
         user-select: all;
       }
-      .online-settings {
-        color: #b8a99a;
-        font-size: 14px;
+      .lobby-stage {
+        position: relative;
+        height: 240px;
+        margin: 8px 0;
+        border-radius: 10px;
+        background: radial-gradient(ellipse at 50% 85%, #3d2a47 0%, #1b1220 75%);
+        overflow: hidden;
       }
-      .online-members {
-        list-style: none;
-        margin: 0;
-        padding: 0;
+      .lobby-stage canvas {
+        display: block;
       }
-      .online-members li {
+      .lobby-stage-label {
+        position: absolute;
+        transform: translate(-50%, -100%);
         display: flex;
+        flex-direction: column;
         align-items: center;
-        gap: 10px;
-        padding: 6px 0;
-        border-bottom: 1px solid #3a2a44;
+        max-width: 96px;
+        font-size: 12px;
+        line-height: 1.3;
+        text-align: center;
+        pointer-events: none;
+        text-shadow: 0 1px 2px rgba(0, 0, 0, 0.8);
       }
-      .online-members li.online-empty {
+      .lobby-stage-slot {
+        color: #8f7f9a;
+        font-size: 11px;
+      }
+      .lobby-stage-name {
+        max-width: 96px;
+        overflow: hidden;
+        font-weight: bold;
+        white-space: nowrap;
+        text-overflow: ellipsis;
+      }
+      .lobby-stage-tags {
+        color: #ffd166;
+        font-size: 11px;
+      }
+      .lobby-stage-ready {
+        margin-top: 2px;
+        padding: 0 6px;
+        border-radius: 8px;
+        color: #1b1220;
+        background: #7ed957;
+        font-weight: bold;
+      }
+      .lobby-stage-waiting {
+        margin-top: 2px;
+        color: #8f7f9a;
+      }
+      .lobby-stage-empty {
         color: #6f6078;
         font-style: italic;
       }
-      .online-swatch {
-        width: 16px;
-        height: 16px;
-        border-radius: 50%;
-        border: 2px solid rgba(0, 0, 0, 0.4);
-      }
-      .online-member-name {
-        flex: 1;
-        white-space: pre;
-      }
-      .online-ready {
+      .online-start:not(:disabled) {
+        border-color: #7ed957;
         color: #7ed957;
         font-weight: bold;
       }
-      .online-waiting {
-        color: #8f7f9a;
+      .room-settings {
+        margin-top: 12px;
+        font-size: 14px;
+      }
+      .room-settings .menu-row {
+        padding: 4px 0;
+      }
+      .room-settings button:disabled {
+        opacity: 0.55;
+        cursor: default;
+      }
+      .room-settings button.active:disabled {
+        opacity: 1;
       }
       .online-status {
         min-height: 20px;
