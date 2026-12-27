@@ -4,7 +4,17 @@ import { defaultLook, type CharacterLook } from "../../character/look";
 import { BOMB_TIERS, bombTier, type BombTier } from "../bombTiers";
 import { applyGosong, buildCharacter } from "../character/buildCharacter";
 import { buildPocong } from "../character/buildPocong";
-import { buildBomb, buildCabeRawit, buildFlame, buildPowerUp, buildThrowMarker, type BombModel, type PowerUpModel } from "../effects";
+import {
+  buildBomb,
+  buildCabeRawit,
+  buildFlame,
+  buildPowerUp,
+  buildThrowMarker,
+  POWER_UP_ICON_BOB,
+  POWER_UP_ICON_HEIGHT,
+  type BombModel,
+  type PowerUpModel,
+} from "../effects";
 import { buildEnvelopePile, MAX_DRAWN_ENVELOPES, type EnvelopePileModel } from "../envelopeModel";
 import { buildMotorcadeBike, buildWarningStripe } from "../hazards/hazardModels";
 import { COLORS } from "../palette";
@@ -477,7 +487,7 @@ function showBomb(bomb: BombModel, visible: boolean, seconds: number, urgency: n
 /** Ikon power-up berputar dan naik turun pelan; `index` membuat fasenya beda-beda. */
 function spinPowerUp(item: PowerUpModel, seconds: number, index: number): void {
   item.icon.rotation.y = seconds * 2 + index;
-  item.icon.position.y = 0.4 + Math.sin(seconds * 3 + index) * 0.05;
+  item.icon.position.y = POWER_UP_ICON_HEIGHT + Math.sin(seconds * 3 + index) * POWER_UP_ICON_BOB;
 }
 
 /** Tinggi lompatan berulang: 0 di lantai sampai `height` di puncak, `perSecond` kali per detik. */

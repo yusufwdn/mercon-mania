@@ -38,6 +38,8 @@ import {
   buildCabeRawit,
   buildFlame,
   buildPowerUp,
+  POWER_UP_ICON_BOB,
+  POWER_UP_ICON_HEIGHT,
   buildThrowMarker,
   throwMarkerMaterial,
   type BombModel,
@@ -527,11 +529,6 @@ export class GameView {
   }
 
   /**
-   * Menyamakan power-up di tampilan dengan power-up yang tergeletak di state. Power-up
-   * tersembunyi (hiddenPowerUps) sengaja tidak pernah dibaca di sini. Ikon melayang naik
-   * turun dan berputar pelan; fase dibedakan per petak supaya tidak bergerak serempak.
-   */
-  /**
    * Menyamakan lemparan penonton di tampilan dengan state. Lemparan baru: penonton
    * terdekat melempar, penanda muncul di petak tujuan. Setiap frame, mercon digambar di
    * sepanjang lengkungan dari tangan penonton ke petak tujuan, dengan kemajuan
@@ -578,6 +575,11 @@ export class GameView {
     }
   }
 
+  /**
+   * Menyamakan power-up di tampilan dengan power-up yang tergeletak di state. Power-up
+   * tersembunyi (hiddenPowerUps) sengaja tidak pernah dibaca di sini. Ikon melayang naik
+   * turun dan berputar pelan; fase dibedakan per petak supaya tidak bergerak serempak.
+   */
   private syncPowerUps(powerUps: readonly PowerUpState[], timeMs: number): void {
     const activeKeys = new Set<string>();
     for (const powerUp of powerUps) {
@@ -592,7 +594,7 @@ export class GameView {
         this.powerUps.set(key, model);
       }
       model.icon.rotation.y = timeMs * 0.002 + index;
-      model.icon.position.y = 0.4 + Math.sin(timeMs * 0.004 + index) * 0.05;
+      model.icon.position.y = POWER_UP_ICON_HEIGHT + Math.sin(timeMs * 0.004 + index) * POWER_UP_ICON_BOB;
     }
     for (const [key, model] of this.powerUps) {
       if (!activeKeys.has(key)) {
