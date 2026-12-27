@@ -1,6 +1,6 @@
 import { createMatch, GANG_KAMPUNG_CONFIG, type GameState } from "@mercon-mania/game";
 import { describe, expect, it } from "vitest";
-import { combineKeyboardInputs, InputSender } from "./onlineInput";
+import { combineKeyboardInputs } from "./onlineInput";
 import { INTERPOLATION_DELAY_TICKS, ServerClock } from "./ServerClock";
 import { SnapshotBuffer } from "./SnapshotBuffer";
 
@@ -102,13 +102,5 @@ describe("online input", () => {
         { move: "left", placeBomb: true },
       ]),
     ).toEqual({ move: "left", bomb: true });
-  });
-
-  it("sends direction changes and every bomb press, nothing else", () => {
-    const sender = new InputSender();
-    expect(sender.next({ move: "right", bomb: false })).toEqual({ move: "right", bomb: false });
-    expect(sender.next({ move: "right", bomb: false })).toBeNull();
-    expect(sender.next({ move: "right", bomb: true })).toEqual({ move: "right", bomb: true });
-    expect(sender.next({ move: null, bomb: false })).toEqual({ move: null, bomb: false });
   });
 });

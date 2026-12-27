@@ -22,6 +22,7 @@ import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } f
 import { describeSettings, matchConfigFor } from "./settings/roundSettings";
 import { loadSettings } from "./settings/settingsStorage";
 import { applyUrlOverrides } from "./settings/urlOverrides";
+import { readNetOptions } from "./net/netOptions";
 import { OnlineRoundController } from "./online/OnlineRoundController";
 import { readRoomCodeFromUrl } from "./online/onlineStorage";
 import { CustomizeScreen } from "./ui/CustomizeScreen";
@@ -105,10 +106,12 @@ const title = new TitleScreen(document.body);
 const settingsScreen = new SettingsScreen(document.body);
 const guide = new GuideScreen(document.body);
 const customize = new CustomizeScreen(document.body);
-const online = new OnlineScreen(document.body);
+// ?lag=, ?jitter=, dan ?netdebug=1 untuk mencoba ronde online di jaringan lambat (netOptions.ts).
+const netOptions = readNetOptions(window.location.search);
+const online = new OnlineScreen(document.body, netOptions);
 const keyboard = new KeyboardInput(window);
 const audio = new AudioDirector(window, (muted) => hud.setMuted(muted));
-const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, keyboard, online });
+const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, keyboard, online, net: netOptions });
 
 const seedFromUrl = readSeedFromUrl();
 if (seedFromUrl !== null) {

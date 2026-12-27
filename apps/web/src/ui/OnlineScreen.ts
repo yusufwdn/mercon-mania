@@ -13,6 +13,7 @@ import {
 } from "@mercon-mania/protocol";
 import { defaultLook, parseLook, type CharacterLook } from "../character/look";
 import { loadLook } from "../character/lookStorage";
+import type { NetOptions } from "../net/netOptions";
 import { RoomConnection } from "../net/RoomConnection";
 import { inviteLink, serverUrl } from "../net/serverUrl";
 import type { OnlineInput } from "../online/onlineInput";
@@ -104,7 +105,10 @@ export class OnlineScreen {
   private lobby: LobbyState | null = null;
   private gameMessages: GameMessage[] = [];
 
-  constructor(parent: HTMLElement) {
+  constructor(
+    parent: HTMLElement,
+    private readonly net: NetOptions,
+  ) {
     this.root = document.createElement("div");
     this.root.id = "online";
     this.root.className = "menu-panel";
@@ -220,9 +224,9 @@ export class OnlineScreen {
     this.showRoot();
   }
 
-  /** Mengirim input pemain ke server selama ronde. */
-  sendInput(input: OnlineInput): void {
-    this.connection?.send({ type: "input", move: input.move, bomb: input.bomb });
+  /** Mengirim input bernomor pemain ke server selama ronde (satu per tick lokal). */
+  sendInput(seq: number, input: OnlineInput): void {
+    this.connection?.send({ type: "input", seq, move: input.move, bomb: input.bomb });
   }
 
   /** Pesan ronde yang tiba sejak panggilan terakhir, urut kedatangan, lalu dikosongkan. */
@@ -378,11 +382,15 @@ export class OnlineScreen {
     const url = serverUrl(window.location, import.meta.env.VITE_SERVER_URL);
     this.showPhase("connecting");
     this.setStatus("Menghubungkan ke server...");
-    this.connection = new RoomConnection(url, {
-      onOpen: () => this.connection?.send(firstMessage),
-      onMessage: (message) => this.handleMessage(message),
-      onClose: (everOpened) => this.handleClose(everOpened, url),
-    });
+    this.connection = new RoomConnection(
+      url,
+      {
+        onOpen: () => this.connection?.send(firstMessage),
+        onMessage: (message) => this.handleMessage(message),
+        onClose: (everOpened) => this.handleClose(everOpened, url),
+      },
+      this.net,
+    );
   }
 
   private handleMessage(message: ServerMessage): void {

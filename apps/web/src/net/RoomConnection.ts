@@ -1,4 +1,5 @@
 import { parseServerMessage, type ClientMessage, type ServerMessage } from "@mercon-mania/protocol";
+import { DelayLine, type NetOptions } from "./netOptions";
 
 /** Yang perlu diketahui pemakai RoomConnection tentang koneksinya. */
 export interface RoomConnectionHandlers {
@@ -22,39 +23,62 @@ export interface RoomConnectionHandlers {
  *
  * Setelah close() dipanggil, handler tidak dipanggil lagi, jadi pemakai tidak menerima
  * onClose untuk koneksi yang sengaja ia tutup sendiri.
+ *
+ * Dengan ?lag= atau ?jitter= di URL (netOptions.ts), setiap pesan keluar dan masuk
+ * ditahan dulu di DelayLine, termasuk kabar koneksi terbuka dan tertutup, supaya urutan
+ * kejadiannya sama dengan jaringan yang benar-benar lambat.
  */
 export class RoomConnection {
   private readonly socket: WebSocket;
+  private readonly outgoing: DelayLine;
+  private readonly incoming: DelayLine;
   private everOpened = false;
   private closedByUs = false;
 
-  constructor(url: string, private readonly handlers: RoomConnectionHandlers) {
+  constructor(
+    url: string,
+    private readonly handlers: RoomConnectionHandlers,
+    net: NetOptions = { lagMs: 0, jitterMs: 0, debug: false },
+  ) {
+    this.outgoing = new DelayLine(net.lagMs / 2, net.jitterMs / 2);
+    this.incoming = new DelayLine(net.lagMs / 2, net.jitterMs / 2);
     this.socket = new WebSocket(url);
     this.socket.addEventListener("open", () => {
       this.everOpened = true;
-      if (!this.closedByUs) {
-        handlers.onOpen();
-      }
+      this.deliver(() => handlers.onOpen());
     });
     this.socket.addEventListener("message", (event) => this.handleMessage(event));
     this.socket.addEventListener("close", () => {
-      if (!this.closedByUs) {
-        handlers.onClose(this.everOpened);
-      }
+      const everOpened = this.everOpened;
+      this.deliver(() => handlers.onClose(everOpened));
     });
   }
 
   /** Mengirim pesan ke server. Pesan saat koneksi belum atau sudah tidak terbuka dibuang. */
   send(message: ClientMessage): void {
-    if (this.socket.readyState === WebSocket.OPEN) {
-      this.socket.send(JSON.stringify(message));
-    }
+    const text = JSON.stringify(message);
+    this.outgoing.schedule(() => {
+      if (this.socket.readyState === WebSocket.OPEN) {
+        this.socket.send(text);
+      }
+    });
   }
 
-  /** Menutup koneksi tanpa memanggil onClose. */
+  /** Menutup koneksi tanpa memanggil onClose. Pesan yang masih ditahan simulasi lag dibuang. */
   close(): void {
     this.closedByUs = true;
+    this.outgoing.clear();
+    this.incoming.clear();
     this.socket.close();
+  }
+
+  /** Meneruskan kejadian ke handler lewat simulasi lag, kecuali koneksi sudah kita tutup. */
+  private deliver(callback: () => void): void {
+    this.incoming.schedule(() => {
+      if (!this.closedByUs) {
+        callback();
+      }
+    });
   }
 
   private handleMessage(event: MessageEvent): void {
@@ -70,6 +94,6 @@ export class RoomConnection {
       console.warn("Ignoring a malformed message from the room server", event.data);
       return;
     }
-    this.handlers.onMessage(message);
+    this.deliver(() => this.handlers.onMessage(message));
   }
 }

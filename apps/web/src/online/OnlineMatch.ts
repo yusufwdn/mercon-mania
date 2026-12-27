@@ -14,8 +14,9 @@ export interface RoundStart {
 
 /**
  * Satu ronde online di sisi klien: menerima snapshot dari server dan memberi state yang
- * harus digambar setiap frame. Klien tidak menjalankan tick() sendiri di langkah ini;
- * semua keputusan dari server (keputusan v0.5 3A), klien hanya menghaluskan gambarnya.
+ * harus digambar setiap frame. Klien tidak menjalankan tick() sendiri; semua keputusan
+ * dari server (keputusan v0.5 3A), klien hanya menghaluskan gambarnya. Satu-satunya
+ * pengecualian, gerak karakter sendiri, ditebak terpisah oleh Predictor.
  *
  * Dibuat main.ts saat pesan roundStarted tiba, dibuang saat ronde berikutnya dimulai
  * atau pemain keluar room.

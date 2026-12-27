@@ -1,15 +1,20 @@
-import { mapConfigById, seriesChampion, type GameEvent, type RoundResult } from "@mercon-mania/game";
+import { mapConfigById, seriesChampion, type GameEvent, type GameState, type RoundResult } from "@mercon-mania/game";
 import type { AudioDirector } from "../audio/AudioDirector";
 import { parseLook, randomLook } from "../character/look";
 import type { KeyboardInput } from "../input/KeyboardInput";
-import type { GameView, PlayerAppearance } from "../render/GameView";
+import type { NetOptions } from "../net/netOptions";
+import type { GameView, PlayerAppearance, PredictedPlayer } from "../render/GameView";
 import type { Banner } from "../ui/Banner";
 import type { Hud } from "../ui/Hud";
 import { HAZARD_TEXT, roundLabel, THR_INTRO } from "../ui/labels";
 import type { OnlineScreen } from "../ui/OnlineScreen";
+import { NetDebugPanel } from "../ui/NetDebugPanel";
 import type { ResultOverlay } from "../ui/ResultOverlay";
 import { OnlineMatch } from "./OnlineMatch";
-import { combineKeyboardInputs, InputSender } from "./onlineInput";
+import { combineKeyboardInputs } from "./onlineInput";
+import { Predictor } from "./Predictor";
+import type { SnapshotSample } from "./SnapshotBuffer";
+import { TickPacer } from "./TickPacer";
 
 /** Jeda antara ronde selesai dan layar hasil muncul, sama dengan mode lokal. */
 const RESULT_DELAY_MS = 1500;
@@ -25,12 +30,23 @@ export interface OnlineRoundDeps {
   audio: AudioDirector;
   keyboard: KeyboardInput;
   online: OnlineScreen;
+  net: NetOptions;
+}
+
+/** State yang digambar satu frame: snapshot yang dihaluskan plus prediksi karakter sendiri. */
+interface DrawFrame {
+  current: GameState;
+  predicted: PredictedPlayer | null;
 }
 
 /**
  * Menjalankan tampilan ronde online di klien: membaca pesan ronde dari OnlineScreen,
  * menggambar state dari server lewat OnlineMatch, mengirim input keyboard, dan
  * menampilkan HUD, banner, suara, dan layar hasil.
+ *
+ * Input dikirim satu per tick lokal (60 per detik, dihitung TickPacer), bernomor urut.
+ * Karakter sendiri digerakkan langsung oleh Predictor tanpa menunggu server; pemain lain,
+ * mercon, dan api tetap digambar dari snapshot 100 ms di belakang server.
  *
  * Dipanggil main.ts setiap frame selama layar Main online atau ronde online aktif:
  *   processMessages() -> true kalau ronde baru dimulai (main.ts pindah ke mode bermain)
@@ -42,14 +58,24 @@ export interface OnlineRoundDeps {
  */
 export class OnlineRoundController {
   private match: OnlineMatch | null = null;
-  private readonly sender = new InputSender();
+  private predictor: Predictor | null = null;
+  private readonly pacer = new TickPacer();
+  /**
+   * Nomor input berikutnya. Tidak pernah diulang dari 1, juga antar ronde: input ronde
+   * lama yang masih di jalan saat ronde baru dimulai tetap bernomor lebih kecil, jadi
+   * tidak bisa menghalangi input ronde baru di antrean server.
+   */
+  private nextSeq = 1;
+  private readonly debugPanel: NetDebugPanel | null;
   /** Waktu frame saat event roundEnded dilepas buffer, null selama ronde berjalan. */
   private roundEndedAtMs: number | null = null;
   /** Waktu pesan roundOver tiba dan detik hitung mundurnya. */
   private roundOverAtMs: number | null = null;
   private secondsUntilNext = 0;
 
-  constructor(private readonly deps: OnlineRoundDeps) {}
+  constructor(private readonly deps: OnlineRoundDeps) {
+    this.debugPanel = deps.net.debug ? new NetDebugPanel(document.body, deps.net) : null;
+  }
 
   /** Ronde online sedang ditampilkan. */
   get isActive(): boolean {
@@ -69,7 +95,10 @@ export class OnlineRoundController {
           started = true;
           break;
         case "snapshot":
-          this.match?.receive(message.snapshot, message.events, timeMs);
+          if (this.match !== null) {
+            this.match.receive(message.snapshot, message.events, timeMs);
+            this.predictor?.reconcile(this.match.latestState, message.ack, timeMs);
+          }
           break;
         case "roundOver":
           if (this.match !== null) {
@@ -83,13 +112,16 @@ export class OnlineRoundController {
     return started;
   }
 
-  /** Satu frame ronde online: kirim input, gambar state, dan perbarui HUD dan layar hasil. */
+  /** Satu frame ronde online: jalankan tick lokal, gambar state, dan perbarui HUD dan layar hasil. */
   frame(timeMs: number): void {
     const match = this.match;
     if (match === null) {
       return;
     }
-    this.sendInput();
+    const ticks = this.pacer.advance(timeMs);
+    for (let i = 0; i < ticks; i++) {
+      this.runLocalTick(match, timeMs);
+    }
     const sample = match.frame(timeMs);
     const { view, audio, hud, banner } = this.deps;
     view.applyEvents(sample.events);
@@ -99,12 +131,16 @@ export class OnlineRoundController {
     hud.update(sample.current);
     banner.update(timeMs);
     this.updateResult(match, sample.current.result, timeMs);
-    view.draw(sample.previous, sample.current, sample.alpha, timeMs);
+    const drawn = this.withPrediction(match, sample);
+    view.draw(sample.previous, drawn.current, sample.alpha, timeMs, drawn.predicted);
+    this.updateDebugPanel(timeMs);
   }
 
   /** Keluar dari ronde online: sembunyikan HUD, banner, dan layar hasil. */
   stop(): void {
     this.match = null;
+    this.predictor = null;
+    this.debugPanel?.setVisible(false);
     this.deps.hud.setVisible(false);
     this.deps.banner.hide();
     this.deps.overlay.hide();
@@ -113,10 +149,12 @@ export class OnlineRoundController {
   private startRound(match: OnlineMatch, timeMs: number): void {
     const { view, hud, banner, overlay, keyboard } = this.deps;
     this.match = match;
+    this.predictor = new Predictor(match.you, match.latestState);
     this.roundEndedAtMs = null;
     this.roundOverAtMs = null;
-    this.sender.reset();
+    this.pacer.reset();
     keyboard.clearPresses();
+    this.debugPanel?.setVisible(true);
     overlay.hide();
 
     const state = match.latestState;
@@ -133,13 +171,47 @@ export class OnlineRoundController {
     banner.show(mapName, subtitle, timeMs, BANNER_MS);
   }
 
-  /** Mengirim arah dan tekanan mercon ke server, hanya kalau ada yang berubah. */
-  private sendInput(): void {
+  /**
+   * Satu tick lokal: baca keyboard, kirim input bernomor ke server, dan gerakkan karakter
+   * sendiri lewat prediksi. Setelah ronde selesai tidak ada yang dikirim, karena server
+   * tidak lagi menggerakkan pemain.
+   */
+  private runLocalTick(match: OnlineMatch, timeMs: number): void {
     const input = combineKeyboardInputs(this.deps.keyboard.getInputs());
-    const toSend = this.sender.next(input);
-    if (toSend !== null) {
-      this.deps.online.sendInput(toSend);
+    const world = match.latestState;
+    if (world.phase === "ended") {
+      return;
     }
+    const seq = this.nextSeq;
+    this.nextSeq += 1;
+    this.deps.online.sendInput(seq, input);
+    this.predictor?.step(seq, input.move, input.bomb, world, timeMs);
+  }
+
+  /**
+   * Menambahkan prediksi ke state yang akan digambar: posisi karakter sendiri dan mercon
+   * sementara yang belum dikonfirmasi server.
+   */
+  private withPrediction(match: OnlineMatch, sample: SnapshotSample): DrawFrame {
+    const predictor = this.predictor;
+    const rendered = sample.current.players.find((player) => player.id === match.you);
+    if (predictor === null || rendered === undefined) {
+      return { current: sample.current, predicted: null };
+    }
+    const ghosts = predictor.ghostBombs(sample.current);
+    const current = ghosts.length === 0 ? sample.current : { ...sample.current, bombs: [...sample.current.bombs, ...ghosts] };
+    return { current, predicted: predictor.playerFrame(rendered, this.pacer.alpha) };
+  }
+
+  private updateDebugPanel(timeMs: number): void {
+    const predictor = this.predictor;
+    if (this.debugPanel === null || predictor === null) {
+      return;
+    }
+    this.debugPanel.update(
+      { latencyMs: predictor.latencyMs, pendingInputs: predictor.pendingCount, corrections: predictor.corrections },
+      timeMs,
+    );
   }
 
   private trackRoundEnd(events: readonly GameEvent[], timeMs: number): void {

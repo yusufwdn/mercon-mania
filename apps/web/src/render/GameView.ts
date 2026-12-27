@@ -54,6 +54,16 @@ import { HazardView, type SceneLighting } from "./hazards/HazardView";
 import { buildEnvelopePile, type EnvelopePileModel } from "./envelopeModel";
 
 /**
+ * Posisi karakter sendiri dari prediksi gerak online (online/Predictor.ts): dua titik dan
+ * seberapa jauh di antaranya. Dipakai draw() menggantikan posisi dari snapshot.
+ */
+export interface PredictedPlayer {
+  before: PlayerState;
+  after: PlayerState;
+  alpha: number;
+}
+
+/**
  * Tampilan satu pemain di arena: baju pilihannya dan teks label di atas kepala.
  * Disusun main.ts (pemain keyboard: pilihan sendiri, bot: acak), urut sesuai id pemain.
  */
@@ -256,9 +266,17 @@ export class GameView {
    *
    * Dipanggil dari main.ts setiap frame, setelah MatchRunner memajukan game.
    * Input: state sebelum dan sesudah tick terakhir, alpha (0 sampai 1) untuk interpolasi,
-   * dan waktu frame untuk animasi.
+   * waktu frame untuk animasi, dan (hanya mode online) posisi karakter sendiri dari
+   * prediksi gerak. Karakter itu memakai before/after/alpha milik prediksi, bukan dari
+   * state yang tertinggal 100 ms di belakang server.
    */
-  draw(previous: GameState, current: GameState, alpha: number, timeMs: number): void {
+  draw(
+    previous: GameState,
+    current: GameState,
+    alpha: number,
+    timeMs: number,
+    predicted: PredictedPlayer | null = null,
+  ): void {
     this.lastFrameMs = timeMs;
     this.surroundings?.animate(timeMs);
     this.crowd?.animate(timeMs);
@@ -278,12 +296,16 @@ export class GameView {
         this.showBurned(player, character, timeMs);
         return;
       }
+      const own = predicted !== null && predicted.after.id === player.id ? predicted : null;
       if (player.status === "pocong") {
         character.visible = false;
         const pocong = this.pocongFor(player, timeMs);
-        const before = previous.players[index] ?? player;
         const roseAt = this.roseAtMs.get(player.id) ?? timeMs;
-        placePocong(pocong, before, player, alpha, timeMs, timeMs - roseAt);
+        if (own !== null) {
+          placePocong(pocong, own.before, own.after, own.alpha, timeMs, timeMs - roseAt);
+        } else {
+          placePocong(pocong, previous.players[index] ?? player, player, alpha, timeMs, timeMs - roseAt);
+        }
         // Penanda muncul lagi supaya pemain tetap tahu pocong mana dirinya.
         marker.visible = true;
         marker.position.set(pocong.position.x, 0, pocong.position.z);
@@ -291,6 +313,8 @@ export class GameView {
       }
       if (current.phase === "ended" && isCelebrating(current, player)) {
         celebrate(character, player, timeMs);
+      } else if (own !== null) {
+        placeCharacter(character, own.before, own.after, own.alpha, timeMs);
       } else {
         // Tanpa interpolasi dari tempat gosong ke titik muncul: mulai dari posisi sekarang.
         const earlier = previous.players[index];
