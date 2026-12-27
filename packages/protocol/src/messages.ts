@@ -1,4 +1,6 @@
+import type { Direction, GameEvent, SeriesState } from "@mercon-mania/game";
 import type { RoomSettings } from "./settings";
+import type { Snapshot } from "./snapshot";
 
 // Bentuk pesan antara klien (browser) dan server room, dikirim sebagai JSON lewat
 // WebSocket. Satu pesan = satu objek dengan isian `type`.
@@ -9,19 +11,28 @@ import type { RoomSettings } from "./settings";
 // Alur lobby (v0.5 langkah 1):
 //
 //   klien A                     server                      klien B
-//   createRoom  ------------->  room KTPB, A = slot 0
+//   createRoom  ------------->  room KTPB7X, A = slot 0
 //               <-------------  joined { code, slot 0 }
 //               <-------------  lobby { ... }
-//                                                <-------  joinRoom KTPB
+//                                                <-------  joinRoom KTPB7X
 //                               B = slot 1       ------->  joined { code, slot 1 }
 //               <-------------  lobby { ... }    ------->  lobby { ... }
 //   setReady    ------------->  ...              ------->  lobby (semua klien)
+//
+// Alur ronde (v0.5 langkah 2):
+//
+//   host: startRound  ------->  lobby { playing: true } + roundStarted ke semua
+//   setiap klien: input ----->  arah terakhir dan tekanan mercon pemain itu
+//                     <-------  snapshot + event, setiap 3 tick (20 kali per detik)
+//                     <-------  roundOver (skor) saat ronde selesai
+//                               8 detik kemudian: roundStarted berikutnya, atau
+//                     <-------  lobby { playing: false } kalau sudah ada juara
 
 /**
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 1;
+export const PROTOCOL_VERSION = 2;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;
@@ -35,6 +46,8 @@ export type ClientMessage =
   | { type: "joinRoom"; version: number; code: string; name: string; look: unknown }
   | { type: "setReady"; ready: boolean }
   | { type: "updateSettings"; settings: RoomSettings }
+  | { type: "startRound" }
+  | { type: "input"; move: Direction | null; bomb: boolean }
   | { type: "leaveRoom" };
 
 /**
@@ -51,12 +64,29 @@ export interface LobbyMember {
   ready: boolean;
 }
 
-/** Keadaan lobby satu room, dikirim ulang utuh ke semua anggota setiap kali berubah. */
+/**
+ * Keadaan lobby satu room, dikirim ulang utuh ke semua anggota setiap kali berubah.
+ * playing true selama rangkaian ronde berjalan; saat itu room tidak menerima anggota baru.
+ */
 export interface LobbyState {
   code: string;
   hostSlot: number;
   settings: RoomSettings;
   members: LobbyMember[];
+  playing: boolean;
+}
+
+/**
+ * Satu pemain di ronde online.
+ * - playerId: id di GameState. Sama dengan slot lobby kalau slot kosong diisi bot; kalau
+ *   tidak, anggota diberi id 0, 1, 2, ... urut slot, karena titik muncul diambil dari depan.
+ * - bot: true untuk slot kosong, dan untuk anggota yang keluar di tengah ronde.
+ */
+export interface RoundPlayer {
+  playerId: number;
+  name: string;
+  look: unknown;
+  bot: boolean;
 }
 
 /**
@@ -66,6 +96,9 @@ export interface LobbyState {
  * - roomNotFound, roomFull: kode room tidak ada, atau sudah 8 pemain.
  * - notHost: hanya host yang boleh mengubah pengaturan.
  * - notInRoom, alreadyInRoom: pesan tidak cocok dengan keadaan koneksi.
+ * - notReady: host menekan Mulai sebelum semua anggota lain siap.
+ * - notEnoughPlayers: hanya 1 manusia dan slot kosong tidak diisi bot.
+ * - roundInProgress: room sedang bermain, belum bisa dimasuki.
  */
 export type ErrorCode =
   | "badMessage"
@@ -74,11 +107,32 @@ export type ErrorCode =
   | "roomFull"
   | "notHost"
   | "notInRoom"
-  | "alreadyInRoom";
+  | "alreadyInRoom"
+  | "notReady"
+  | "notEnoughPlayers"
+  | "roundInProgress";
 
 /** Pesan dari server ke klien. */
 export type ServerMessage =
   | { type: "joined"; code: string; slot: number }
   | { type: "lobby"; lobby: LobbyState }
   | { type: "left" }
-  | { type: "error"; error: ErrorCode };
+  | { type: "error"; error: ErrorCode }
+  | {
+      type: "roundStarted";
+      seed: number;
+      players: RoundPlayer[];
+      /** playerId milik penerima pesan. */
+      you: number;
+      /** Skor sebelum ronde ini. */
+      series: SeriesState;
+      snapshot: Snapshot;
+    }
+  | { type: "snapshot"; snapshot: Snapshot; events: GameEvent[] }
+  | {
+      type: "roundOver";
+      /** Skor setelah ronde ini dicatat. */
+      series: SeriesState;
+      /** Detik sampai ronde berikutnya mulai, atau sampai kembali ke lobby kalau sudah ada juara. */
+      secondsUntilNext: number;
+    };

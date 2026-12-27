@@ -5,11 +5,13 @@
 export const MAX_NAME_LENGTH = 12;
 
 /**
- * Huruf kode room. Tanpa I, L, O, dan U supaya tidak tertukar dengan 1, 0, atau V saat
- * dibacakan ke teman. 22 huruf, 4 huruf per kode -> 22^4 = 234.256 kemungkinan.
+ * Karakter kode room: huruf besar dan angka, tanpa yang gampang tertukar saat dibacakan
+ * atau diketik (I, L, 1, O, 0, U). Kode tidak membedakan huruf besar dan kecil:
+ * "ktpb7x" sama dengan "KTPB7X".
+ * 30 karakter, 6 karakter per kode -> 30^6 = 729.000.000 kemungkinan.
  */
-export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ";
-export const ROOM_CODE_LENGTH = 4;
+export const ROOM_CODE_ALPHABET = "ABCDEFGHJKMNPQRSTVWXYZ23456789";
+export const ROOM_CODE_LENGTH = 6;
 
 /**
  * Membersihkan nama dari pemain: buang karakter kontrol, rapikan spasi, potong ke
@@ -27,7 +29,7 @@ export function sanitizeName(raw: string, fallback: string): string {
 /**
  * Menyeragamkan kode room yang diketik pemain: huruf besar, tanpa spasi.
  * Output: kode yang valid, atau null kalau panjang atau hurufnya salah.
- * Contoh: " ktpb " -> "KTPB"; "KT1B" -> null.
+ * Contoh: " ktpb7x " -> "KTPB7X"; "KT1B7X" -> null (angka 1 tidak dipakai).
  */
 export function normalizeRoomCode(raw: string): string | null {
   const code = raw.replace(/\s+/g, "").toUpperCase();

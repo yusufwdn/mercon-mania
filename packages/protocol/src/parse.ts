@@ -1,3 +1,4 @@
+import type { Direction, GameEvent, SeriesState } from "@mercon-mania/game";
 import {
   MAX_CLIENT_MESSAGE_BYTES,
   MAX_ROOM_PLAYERS,
@@ -5,9 +6,11 @@ import {
   type ErrorCode,
   type LobbyMember,
   type LobbyState,
+  type RoundPlayer,
   type ServerMessage,
 } from "./messages";
 import { parseRoomSettings } from "./settings";
+import type { Snapshot } from "./snapshot";
 
 // Membaca pesan JSON dari jaringan menjadi tipe yang pasti benar. Data dari jaringan
 // tidak bisa dipercaya: bisa rusak, dari versi lama, atau sengaja dibuat aneh. Setiap
@@ -27,7 +30,12 @@ const ERROR_CODES: readonly ErrorCode[] = [
   "notHost",
   "notInRoom",
   "alreadyInRoom",
+  "notReady",
+  "notEnoughPlayers",
+  "roundInProgress",
 ];
+
+const DIRECTIONS: readonly Direction[] = ["up", "down", "left", "right"];
 
 /**
  * Pesan klien dari teks mentah, atau null kalau rusak atau bentuknya salah.
@@ -69,6 +77,15 @@ export function parseClientMessage(raw: string): ClientMessage | null {
       return typeof data["settings"] === "object" && data["settings"] !== null
         ? { type: "updateSettings", settings: parseRoomSettings(data["settings"]) }
         : null;
+    case "startRound":
+      return { type: "startRound" };
+    case "input": {
+      const move = data["move"] === null ? null : DIRECTIONS.find((direction) => direction === data["move"]);
+      if (move === undefined || typeof data["bomb"] !== "boolean") {
+        return null;
+      }
+      return { type: "input", move, bomb: data["bomb"] };
+    }
     case "leaveRoom":
       return { type: "leaveRoom" };
     default:
@@ -77,9 +94,12 @@ export function parseClientMessage(raw: string): ClientMessage | null {
 }
 
 /**
- * Pesan server dari teks mentah, atau null kalau rusak. Dipanggil klien. Pemeriksaannya
- * lebih ringan dari parseClientMessage karena server milik sendiri, tetapi tetap cukup
- * untuk memastikan kode klien tidak membaca isian yang tidak ada.
+ * Pesan server dari teks mentah, atau null kalau rusak. Dipanggil klien.
+ *
+ * Pemeriksaannya lebih ringan dari parseClientMessage karena server milik sendiri: lobby
+ * diperiksa lengkap, tetapi snapshot dan event hanya diperiksa kerangkanya (tick, peta,
+ * daftar pemain). Memeriksa setiap isian GameState satu per satu akan menggandakan
+ * semua tipe game di sini, untuk melindungi dari server yang memang dipercaya.
  */
 export function parseServerMessage(raw: string): ServerMessage | null {
   const data = parseJsonObject(raw);
@@ -101,9 +121,116 @@ export function parseServerMessage(raw: string): ServerMessage | null {
       const error = ERROR_CODES.find((code) => code === data["error"]);
       return error === undefined ? null : { type: "error", error };
     }
+    case "roundStarted":
+      return readRoundStarted(data);
+    case "snapshot": {
+      const snapshot = readSnapshot(data["snapshot"]);
+      const events = data["events"];
+      return snapshot === null || !isEventList(events) ? null : { type: "snapshot", snapshot, events };
+    }
+    case "roundOver": {
+      const series = readSeries(data["series"]);
+      const seconds = data["secondsUntilNext"];
+      return series === null || typeof seconds !== "number"
+        ? null
+        : { type: "roundOver", series, secondsUntilNext: seconds };
+    }
     default:
       return null;
   }
+}
+
+function readRoundStarted(data: Record<string, unknown>): ServerMessage | null {
+  const snapshot = readSnapshot(data["snapshot"]);
+  const series = readSeries(data["series"]);
+  const players = data["players"];
+  if (
+    snapshot === null ||
+    series === null ||
+    typeof data["seed"] !== "number" ||
+    !isSlot(data["you"]) ||
+    !Array.isArray(players)
+  ) {
+    return null;
+  }
+  const parsed = players.map(readRoundPlayer);
+  if (parsed.some((player) => player === null)) {
+    return null;
+  }
+  return {
+    type: "roundStarted",
+    seed: data["seed"],
+    you: data["you"],
+    series,
+    snapshot,
+    players: parsed.filter((player): player is RoundPlayer => player !== null),
+  };
+}
+
+function readRoundPlayer(value: unknown): RoundPlayer | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const data = value as Record<string, unknown>;
+  if (!isSlot(data["playerId"]) || typeof data["name"] !== "string" || typeof data["bot"] !== "boolean") {
+    return null;
+  }
+  return { playerId: data["playerId"], name: data["name"], look: data["look"], bot: data["bot"] };
+}
+
+/**
+ * Kerangka snapshot: tick, daftar pemain, mercon, api, dan peta dengan string petak yang
+ * panjangnya cocok dengan ukuran peta. Isian lain dipercaya (lihat parseServerMessage).
+ */
+function readSnapshot(value: unknown): Snapshot | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const data = value as Record<string, unknown>;
+  const map = data["map"];
+  if (
+    typeof data["tick"] !== "number" ||
+    !Array.isArray(data["players"]) ||
+    !Array.isArray(data["bombs"]) ||
+    !Array.isArray(data["flames"]) ||
+    typeof map !== "object" ||
+    map === null
+  ) {
+    return null;
+  }
+  const mapData = map as Record<string, unknown>;
+  const width = mapData["width"];
+  const height = mapData["height"];
+  const tiles = mapData["tiles"];
+  if (typeof width !== "number" || typeof height !== "number" || typeof tiles !== "string") {
+    return null;
+  }
+  return tiles.length === width * height ? (value as Snapshot) : null;
+}
+
+function readSeries(value: unknown): SeriesState | null {
+  if (typeof value !== "object" || value === null) {
+    return null;
+  }
+  const data = value as Record<string, unknown>;
+  const wins = data["wins"];
+  if (
+    typeof data["totalRounds"] !== "number" ||
+    typeof data["roundsPlayed"] !== "number" ||
+    !Array.isArray(wins) ||
+    !wins.every((count) => typeof count === "number")
+  ) {
+    return null;
+  }
+  return { totalRounds: data["totalRounds"], roundsPlayed: data["roundsPlayed"], wins: wins as number[] };
+}
+
+/** Daftar event: setiap isinya objek dengan isian `type` berupa string. */
+function isEventList(value: unknown): value is GameEvent[] {
+  return (
+    Array.isArray(value) &&
+    value.every((event) => typeof event === "object" && event !== null && typeof event.type === "string")
+  );
 }
 
 /** JSON.parse yang tidak melempar: objek biasa, atau null untuk teks rusak, array, atau nilai lain. */
@@ -145,7 +272,12 @@ function readLobby(value: unknown): LobbyState | null {
   }
   const data = value as Record<string, unknown>;
   const members = data["members"];
-  if (typeof data["code"] !== "string" || !isSlot(data["hostSlot"]) || !Array.isArray(members)) {
+  if (
+    typeof data["code"] !== "string" ||
+    !isSlot(data["hostSlot"]) ||
+    !Array.isArray(members) ||
+    typeof data["playing"] !== "boolean"
+  ) {
     return null;
   }
   const parsed = members.map(readMember);
@@ -157,6 +289,7 @@ function readLobby(value: unknown): LobbyState | null {
     hostSlot: data["hostSlot"],
     settings: parseRoomSettings(data["settings"]),
     members: parsed.filter((member): member is LobbyMember => member !== null),
+    playing: data["playing"],
   };
 }
 

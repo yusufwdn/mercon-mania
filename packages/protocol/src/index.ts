@@ -9,6 +9,7 @@ export {
   type ErrorCode,
   type LobbyMember,
   type LobbyState,
+  type RoundPlayer,
   type ServerMessage,
 } from "./messages";
 export {
@@ -20,11 +21,13 @@ export {
   sanitizeName,
 } from "./names";
 export { parseClientMessage, parseServerMessage } from "./parse";
+export { fromSnapshot, toSnapshot, type Snapshot, type SnapshotMap } from "./snapshot";
 export {
   DEFAULT_ROOM_SETTINGS,
   DIFFICULTY_CHOICES,
   MAP_CHOICES,
   mapForRound,
+  matchConfigForRoom,
   MODE_CHOICES,
   parseRoomSettings,
   pickFrom,

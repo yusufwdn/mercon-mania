@@ -1,4 +1,12 @@
-import { MAP_CONFIGS, mapConfigById, type BotDifficulty, type GameMode, type MapConfig, type MapId } from "@mercon-mania/game";
+import {
+  MAP_CONFIGS,
+  mapConfigById,
+  type BotDifficulty,
+  type GameMode,
+  type MapConfig,
+  type MapId,
+  type MatchConfig,
+} from "@mercon-mania/game";
 
 // Pengaturan ronde yang dipakai bersama oleh mode lokal (layar Atur ronde di web) dan
 // room online (diatur host, disimpan dan dipakai server). Ditaruh di sini supaya pilihan
@@ -94,6 +102,26 @@ export function parseRoomSettings(raw: unknown): RoomSettings {
     pocong: readBoolean(data["pocong"], fallback.pocong),
     spectatorThrows: readBoolean(data["spectatorThrows"], fallback.spectatorThrows),
     arenaHazards: readBoolean(data["arenaHazards"], fallback.arenaHazards),
+  };
+}
+
+/**
+ * Konfigurasi createMatch() untuk satu ronde room online. Dipanggil server setiap ronde
+ * dimulai. `playerCount` dihitung server: 8 kalau slot kosong diisi bot, selain itu
+ * jumlah anggota room.
+ */
+export function matchConfigForRoom(settings: RoomSettings, seed: number, playerCount: number): MatchConfig {
+  return {
+    map: mapForRound(settings.map, seed),
+    playerCount,
+    roundSeconds: settings.roundSeconds,
+    rules: {
+      pocong: settings.pocong,
+      spectatorThrows: settings.spectatorThrows,
+      arenaHazards: settings.arenaHazards,
+    },
+    powerUpDropChance: POWER_UP_CHANCES[settings.powerUps],
+    mode: settings.mode,
   };
 }
 
