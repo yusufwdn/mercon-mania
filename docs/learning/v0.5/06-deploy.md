@@ -74,6 +74,13 @@ Membuat layanan: dashboard Render -> New -> Blueprint -> pilih repo ini -> Apply
 itu setiap push ke `main` dideploy otomatis, dan lalu lintas baru dialihkan setelah
 `/health` menjawab 200.
 
+Syarat deploy otomatis: repo dipilih lewat akun GitHub yang terhubung ke Render (Account
+Settings -> Git providers), bukan lewat URL repo publik. Layanan dari URL publik tidak
+menerima kabar push dari GitHub, jadi `autoDeployTrigger` diabaikan dan setiap versi baru
+harus dideploy manual (Manual Deploy -> Deploy latest commit). Deploy otomatis ini juga
+tidak muncul di tab Actions GitHub: yang memicunya aplikasi GitHub milik Render, bukan
+workflow di repo.
+
 ### 5. Kompresi pesan
 
 Kompresi bawaan WebSocket ternyata dibuang perantara di depan Render, jadi pesan server
