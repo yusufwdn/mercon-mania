@@ -16,8 +16,8 @@ milik ronde: di lobby online isinya dikirim host ke semua pemain.
 
 ## Decision
 
-1. Dua lagu instrumental 60 detik, Pawai Takbiran dan Koplo Jenaka, sebagai file di
-   `apps/web/src/assets/music/`. Diputar hanya selama ronde, tidak di menu.
+1. Dua lagu instrumental, Pawai Takbiran (3 menit) dan Koplo Jenaka (60 detik), sebagai
+   file di `apps/web/src/assets/music/`. Diputar hanya selama ronde, tidak di menu.
 2. `AudioEngine` memisahkan efek dan musik menjadi dua bus:
    ```
    efek suara -> panner -> effectsGain -+
@@ -58,11 +58,13 @@ milik ronde: di lobby online isinya dikirim host ke semua pemain.
 
 ## Consequences
 
-- Build bertambah sekitar 2,9 MB (dua file mp3 60 detik). Lagu didownload setelah
+- Build bertambah sekitar 5,8 MB (mp3 3 menit dan 60 detik). Lagu didownload setelah
   klik atau tombol pertama, bersama efek suara, dan ronde yang mulai lebih dulu
   mendapat musiknya begitu file siap.
-- Satu lagu 60 detik diulang selama ronde 2 sampai 3 menit; pilihan "Bergantian"
-  mengganti lagu setiap ronde supaya tidak monoton. Lagu baru cukup ditambahkan ke
+- Ronde paling pendek 3 menit. Lagu 60 detik terdengar monoton karena diulang 3 sampai 5
+  kali per ronde, jadi Pawai Takbiran dibuat 3 menit dengan beberapa bagian (groove,
+  variasi melodi, breakdown, bagian ramai) dan hanya mengulang di ronde 4 dan 5 menit.
+  Koplo Jenaka masih 60 detik. Pilihan "Bergantian" mengganti lagu setiap ronde. Lagu baru cukup ditambahkan ke
   `MUSIC_TRACKS` di `musicTracks.ts` dan filenya ke folder musik.
 - `AudioEngine` tidak lagi menyimpan pilihan sendiri; sound lab memakainya tanpa
   menyimpan apa-apa.

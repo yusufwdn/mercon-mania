@@ -220,7 +220,7 @@ Dua lagu instrumental yang diputar berulang selama ronde (ADR-0020). Nama file m
 
 | Nama file | Nama di Pengaturan | Durasi | Prompt |
 |---|---|---|---|
-| `pawaiTakbiran` | Pawai Takbiran | 60 dtk | Instrumental background music for a playful party video game, festive Indonesian night street parade, 110 BPM, steady kendang drum groove, light bedug drum accents only on downbeats, bright angklung bamboo melody on top, wooden kentongan accents, cheerful and bouncy. Seamless game loop: starts directly in the groove with no intro, constant energy throughout, no build-up, no ending, no fade out. No vocals. |
+| `pawaiTakbiran` | Pawai Takbiran | 180 dtk | Instrumental background music for a playful party video game, festive Indonesian night street parade, steady 110 BPM throughout, kendang drum groove, light bedug drum accents only on downbeats, bright angklung bamboo melody, wooden kentongan accents, cheerful and bouncy. Structure over three minutes: start directly in the main groove with no intro; then a variation where the angklung plays a new melody; then a lighter breakdown with only kendang and kentongan; then a fuller, more energetic section with angklung and extra percussion; then return to the main groove so the end flows seamlessly back into the beginning. No fade out, no ending. No vocals. |
 | `koploJenaka` | Koplo Jenaka | 60 dtk | Instrumental background music for a playful party video game, Indonesian dangdut koplo style, 130 BPM, energetic kendang koplo rhythm, bamboo suling flute melody, groovy bass, comedic and upbeat. Seamless game loop: starts directly in the groove with no intro, constant energy throughout, no build-up, no ending, no fade out. No vocals. |
 
 Catatan membuat lagu:
@@ -228,6 +228,9 @@ Catatan membuat lagu:
   generator musik dihitung per detik.
 - Lagu untuk loop harus diminta tanpa intro, tanpa penutup, dan tanpa fade out, lalu
   sambungan akhir ke awal didengarkan dulu sebelum file masuk repo.
+- Panjang lagu sebaiknya sama dengan ronde terpendek (3 menit) dan punya beberapa bagian
+  dengan energi berbeda. Lagu 60 detik dengan energi rata cepat terasa monoton karena
+  diulang beberapa kali dalam satu ronde.
 - Bedug cukup sebagai aksen. Bagian bas milik ledakan; melodi ditaruh di alat bernada
   tinggi (angklung, suling) supaya tidak tertutup efek suara.
 - Musik diputar sekitar 0,35 dari volume efek suara, jadi dengarkan dengan volume pelan.
