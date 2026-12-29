@@ -1,14 +1,20 @@
 import { getTile, type GameMap } from "./map";
+import { isAlive } from "./pocong";
 import { Rng } from "./rng";
-import type { BombState, GameEvent, GameState, IncomingThrow } from "./state";
-import { TICKS_PER_SECOND } from "./units";
+import type { BombState, GameEvent, GameState, IncomingThrow, PlayerState } from "./state";
+import { TICKS_PER_SECOND, unitsToTile } from "./units";
 
 // Twist Lemparan Penonton (keputusan v0.3 8A): di menit terakhir, penonton di luar arena
-// melempar mercon ke petak lantai acak. Lemparannya makin rapat mendekati akhir ronde,
-// supaya pemain yang main aman tidak bisa menunggu waktu habis di satu tempat.
+// melempar mercon ke arena. Lemparannya makin rapat mendekati akhir ronde, supaya pemain
+// yang main aman tidak bisa menunggu waktu habis di satu tempat.
+//
+// Sejak v0.6 petak tujuannya diundi di sekitar pemain yang masih hidup, bukan di seluruh
+// arena: di peta besar dengan sedikit pemain, lemparan acak lebih sering jatuh di pojok
+// kosong dan tidak terasa sebagai ancaman.
 //
 // Alurnya per lemparan:
-//   jadwal tiba -> petak diundi -> event throwIncoming (tampilan: penanda + mercon terbang)
+//   jadwal tiba -> undi pemain hidup -> undi petak sejauh 0-5 petak darinya
+//   -> event throwIncoming (tampilan: penanda + mercon terbang)
 //   -> THROW_FLIGHT_TICKS kemudian mendarat jadi mercon biasa bersumbu pendek.
 
 /** Lemparan dimulai 60 detik sebelum waktu habis. */
@@ -23,6 +29,11 @@ export const THROWN_FUSE_TICKS = 1.5 * TICKS_PER_SECOND;
 export const THROWN_RANGE = 2;
 /** Pemilik mercon lemparan. Bukan id pemain mana pun, jadi tidak memakan jatah siapa-siapa. */
 export const SPECTATOR_OWNER_ID = -1;
+/**
+ * Jarak terjauh petak tujuan dari pemain incaran, dihitung Manhattan (selisih kolom +
+ * selisih baris). 0 berarti petak tempat pemain itu berdiri.
+ */
+export const THROW_NEAR_PLAYER_RADIUS = 5;
 
 /** Angka pencampur seed supaya urutan lemparan tidak berkorelasi dengan peta atau isi kardus. */
 const THROW_SEED_SALT = 0x2c1b3c6d;
@@ -42,13 +53,19 @@ export interface ThrowUpdate {
  *
  * 1. Lemparan yang waktunya mendarat jadi mercon (kecuali petaknya sudah berisi mercon;
  *    lemparan itu batal).
- * 2. Kalau jadwal lemparan berikutnya sudah tiba, petak tujuan diundi dan lemparan baru
- *    mulai terbang. Jadwal berikutnya = sekarang + jeda yang makin pendek.
+ * 2. Kalau jadwal lemparan berikutnya sudah tiba, petak tujuan diundi (pickThrowTarget)
+ *    dan lemparan baru mulai terbang. Jadwal berikutnya = sekarang + jeda yang makin pendek.
  *
  * Dipanggil dari: tick() di match.ts, setelah mercon pemain ditaruh. `bombs` adalah daftar
- * mercon setelah langkah itu. Kalau twist mati, tidak ada yang berubah.
+ * mercon setelah langkah itu, `players` posisi pemain setelah bergerak di tick ini.
+ * Kalau twist mati, tidak ada yang berubah.
  */
-export function updateThrows(state: GameState, bombs: readonly BombState[], tickNumber: number): ThrowUpdate {
+export function updateThrows(
+  state: GameState,
+  bombs: readonly BombState[],
+  players: readonly PlayerState[],
+  tickNumber: number,
+): ThrowUpdate {
   const result: ThrowUpdate = {
     bombs: [...bombs],
     nextBombId: state.nextBombId,
@@ -93,7 +110,14 @@ export function updateThrows(state: GameState, bombs: readonly BombState[], tick
   if (tickNumber < dueTick) {
     return result;
   }
-  const target = pickTarget(state.map, result.bombs, result.incomingThrows, state.throwSeed, result.throwCount);
+  const target = pickThrowTarget(
+    state.map,
+    players,
+    result.bombs,
+    result.incomingThrows,
+    state.throwSeed,
+    result.throwCount,
+  );
   if (target !== null) {
     const incoming: IncomingThrow = {
       id: result.throwCount,
@@ -121,33 +145,74 @@ export function throwInterval(ticksLeft: number): number {
 }
 
 /**
- * Mengundi petak tujuan: petak lantai acak yang belum berisi mercon dan belum jadi
- * tujuan lemparan lain. Pemain boleh berada di sana, justru itu bahayanya.
+ * Mengundi petak tujuan satu lemparan.
+ *
+ * 1. Kumpulkan petak bebas: lantai yang belum berisi mercon dan belum jadi tujuan
+ *    lemparan lain.
+ * 2. Undi satu pemain yang masih hidup (pocong dan pemain gosong tidak diincar).
+ * 3. Undi satu petak bebas yang jaraknya 0 sampai THROW_NEAR_PLAYER_RADIUS dari petak
+ *    pemain itu. Pemain boleh berada di petak tujuan, justru itu bahayanya.
+ * 4. Kalau tidak ada pemain hidup, atau semua petak di sekitarnya tidak bebas, undi dari
+ *    seluruh petak bebas seperti sebelum v0.6.
+ *
+ * Contoh: pemain di petak (3, 3), radius 5. Petak (8, 3) jaraknya 5 + 0 = 5, boleh.
+ * Petak (7, 5) jaraknya 4 + 2 = 6, terlalu jauh. Karena petak berjarak 4-5 jauh lebih
+ * banyak daripada petak berjarak 0-1, lemparan biasanya jatuh beberapa petak dari pemain,
+ * jarang tepat di kakinya.
  *
  * Setiap lemparan memakai Rng sendiri dari (seed lemparan, nomor lemparan), jadi hasilnya
  * tidak bergantung pada urutan kejadian lain di ronde, dan state tidak perlu menyimpan
- * isi Rng. Output: petak, atau null kalau tidak ada petak yang memenuhi.
+ * isi Rng. Dipanggil dari updateThrows, diekspor untuk test.
+ * Output: petak, atau null kalau tidak ada petak bebas sama sekali.
  */
-function pickTarget(
+export function pickThrowTarget(
   map: GameMap,
+  players: readonly PlayerState[],
   bombs: readonly BombState[],
   incoming: readonly IncomingThrow[],
   throwSeed: number,
   throwNumber: number,
 ): { x: number; y: number } | null {
-  const candidates: { x: number; y: number }[] = [];
+  const freeTiles = collectFreeTiles(map, bombs, incoming);
+  if (freeTiles.length === 0) {
+    return null;
+  }
+  const rng = new Rng(throwSeed ^ Math.imul(throwNumber + 1, THROW_SEED_SALT));
+
+  const alivePlayers = players.filter(isAlive);
+  const victim = alivePlayers.length > 0 ? alivePlayers[rng.nextInt(alivePlayers.length)] : undefined;
+  if (victim !== undefined) {
+    const playerX = unitsToTile(victim.x);
+    const playerY = unitsToTile(victim.y);
+    const nearTiles = freeTiles.filter(
+      (tile) => Math.abs(tile.x - playerX) + Math.abs(tile.y - playerY) <= THROW_NEAR_PLAYER_RADIUS,
+    );
+    if (nearTiles.length > 0) {
+      return nearTiles[rng.nextInt(nearTiles.length)] ?? null;
+    }
+  }
+  return freeTiles[rng.nextInt(freeTiles.length)] ?? null;
+}
+
+/**
+ * Semua petak lantai yang belum berisi mercon dan belum jadi tujuan lemparan lain,
+ * urut baris lalu kolom (urutan tetap supaya hasil undian bisa diulang dari seed).
+ * Dipanggil dari pickThrowTarget.
+ */
+function collectFreeTiles(
+  map: GameMap,
+  bombs: readonly BombState[],
+  incoming: readonly IncomingThrow[],
+): { x: number; y: number }[] {
+  const tiles: { x: number; y: number }[] = [];
   for (let y = 0; y < map.height; y++) {
     for (let x = 0; x < map.width; x++) {
       const hasBomb = bombs.some((bomb) => bomb.tileX === x && bomb.tileY === y);
       const targeted = incoming.some((throwing) => throwing.tileX === x && throwing.tileY === y);
       if (getTile(map, x, y) === "floor" && !hasBomb && !targeted) {
-        candidates.push({ x, y });
+        tiles.push({ x, y });
       }
     }
   }
-  if (candidates.length === 0) {
-    return null;
-  }
-  const rng = new Rng(throwSeed ^ Math.imul(throwNumber + 1, THROW_SEED_SALT));
-  return candidates[rng.nextInt(candidates.length)] ?? null;
+  return tiles;
 }

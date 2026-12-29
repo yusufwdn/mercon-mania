@@ -245,7 +245,7 @@ export function tick(state: GameState, inputs: readonly PlayerInput[]): TickResu
     return bomb.kind === "cabeRawit" ? { ...player, cabeCooldownTicks: CABE_RAWIT_COOLDOWN_TICKS } : player;
   });
 
-  const throws = updateThrows({ ...state, nextBombId }, bombs, nextTick);
+  const throws = updateThrows({ ...state, nextBombId }, bombs, placedPlayers, nextTick);
   events.push(...throws.events);
 
   // Langkah 4.
