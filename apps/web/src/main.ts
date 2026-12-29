@@ -12,6 +12,7 @@ import {
   type SeriesState,
 } from "@mercon-mania/game";
 import { AudioDirector } from "./audio/AudioDirector";
+import type { AudioPreferences } from "./audio/audioPreferences";
 import { randomLook } from "./character/look";
 import { loadLook } from "./character/lookStorage";
 import { KeyboardInput } from "./input/KeyboardInput";
@@ -35,6 +36,8 @@ import { Hud } from "./ui/Hud";
 import { HAZARD_TEXT, playerLabel, roundLabel, THR_INTRO } from "./ui/labels";
 import { OnlineScreen } from "./ui/OnlineScreen";
 import { ResultOverlay } from "./ui/ResultOverlay";
+import { AudioToggles } from "./ui/AudioToggles";
+import { PreferencesScreen } from "./ui/PreferencesScreen";
 import { RoundButtons } from "./ui/RoundButtons";
 import { SettingsScreen } from "./ui/SettingsScreen";
 import { TitleScreen } from "./ui/TitleScreen";
@@ -66,6 +69,7 @@ import { TitleScreen } from "./ui/TitleScreen";
 type AppMode =
   | "title"
   | "settings"
+  | "preferences"
   | "guide"
   | "customize"
   | "online"
@@ -117,12 +121,22 @@ const online = new OnlineScreen(document.body, netOptions);
 const keyboard = new KeyboardInput(window);
 const touch = new TouchInput(document.body, window);
 const input = new LocalInput(keyboard, touch);
-// Tombol Menu, Kamera, Peta baru, dan Suara untuk layar sentuh. Dibuat sebelum AudioDirector,
-// karena AudioDirector langsung memanggil callback mute dengan keadaan awal.
+// Tombol Menu, Kamera, Peta baru, efek suara, dan musik untuk layar sentuh, tombol ikon suara
+// di pojok, dan layar Pengaturan. Dibuat sebelum AudioDirector, karena AudioDirector langsung
+// memanggil callback pengaturan suara dengan keadaan awal. Ketiganya memanggil `audio` lewat
+// arrow function, jadi baru dipakai setelah `audio` ada.
 const roundButtons = new RoundButtons(document.body);
-const audio = new AudioDirector(window, (muted) => {
-  hud.setMuted(muted);
-  roundButtons.setMuted(muted);
+const audioToggles = new AudioToggles(
+  document.body,
+  () => audio.toggleEffects(),
+  () => audio.toggleMusic(),
+);
+const preferencesScreen = new PreferencesScreen(document.body, (next) => audio.setPreferences(next));
+const audio = new AudioDirector(window, (preferences: AudioPreferences) => {
+  hud.setAudioState(preferences.effectsOn, preferences.musicOn);
+  roundButtons.setAudioPreferences(preferences);
+  audioToggles.setPreferences(preferences);
+  preferencesScreen.show(preferences);
 });
 const onlineRounds = new OnlineRoundController({ view, hud, banner, overlay, audio, input, online, net: netOptions });
 
@@ -146,6 +160,7 @@ view.resize();
 view.start((timeMs) => {
   handleScreenRequests();
   updateTouchLayers();
+  audio.setRoundActive(mode === "playing" || mode === "onlinePlaying");
   if (handleOnlineFrame(timeMs)) {
     return;
   }
@@ -199,26 +214,31 @@ function toggleCamera(): void {
  * Mengatur lapisan layar sentuh setiap frame:
  * - joystick dan tombol DOR hanya selama ronde yang bisa dimainkan, dan disembunyikan saat
  *   layar hasil tampil supaya ketukan "lanjut" tidak tertangkap joystick;
- * - tombol ronde (Menu, Kamera, ...) selama ronde di mode sentuh, termasuk di layar hasil.
- * Kedua kelas hanya menyentuh DOM kalau nilainya berubah.
+ * - tombol ronde (Menu, Kamera, ...) selama ronde di mode sentuh, termasuk di layar hasil;
+ * - tombol ikon suara di pojok kanan bawah, kecuali selama ronde di mode sentuh (tempat
+ *   tombol DOR); di saat itu ikon yang sama ada di baris tombol ronde.
+ * Ketiga kelas hanya menyentuh DOM kalau nilainya berubah.
  */
 function updateTouchLayers(): void {
   const inRound = mode === "playing" || mode === "onlinePlaying";
   touch.setRoundActive(inRound && !overlay.isVisible);
   roundButtons.setOnline(mode === "onlinePlaying");
   roundButtons.setVisible(inRound && touch.isTouchMode);
+  audioToggles.setVisible(!(inRound && touch.isTouchMode));
 }
 
 /**
  * Mengerjakan aksi tombol ronde layar sentuh dengan jalur yang sama seperti tombol
- * keyboardnya: Menu = Esc, Kamera = V, Peta baru = R, Suara = M.
+ * keyboardnya: Menu = Esc, Kamera = V, Peta baru = R, efek suara = M, musik = N.
  */
 function handleRoundButtons(): void {
   const action = roundButtons.takeAction();
   if (action === "camera") {
     toggleCamera();
-  } else if (action === "mute") {
-    audio.toggleMute();
+  } else if (action === "effects") {
+    audio.toggleEffects();
+  } else if (action === "music") {
+    audio.toggleMusic();
   } else if (action === "newMap" && mode === "playing") {
     newMapRequested = true;
   } else if (action === "menu" && mode === "playing") {
@@ -253,6 +273,10 @@ function handleScreenRequests(): void {
     mode = "settings";
     title.hide();
     settingsScreen.open(settings);
+  } else if (titleRequest === "preferences") {
+    mode = "preferences";
+    title.hide();
+    preferencesScreen.open(audio.currentPreferences);
   } else if (titleRequest === "guide") {
     mode = "guide";
     title.hide();
@@ -280,6 +304,11 @@ function handleScreenRequests(): void {
     settingsScreen.close();
     // Ronde bot di belakang menu dibuat ulang supaya langsung memakai pengaturan baru.
     runner.reset(startMatch(createRandomSeed(), 0));
+    showTitle();
+  }
+
+  if (preferencesScreen.takeBackRequest()) {
+    preferencesScreen.close();
     showTitle();
   }
 
@@ -373,7 +402,7 @@ function showTitle(): void {
   banner.hide();
   overlay.hide();
   clearSeedFromUrl();
-  title.show(describeSettings(settings), "  |  M = suara");
+  title.show(describeSettings(settings), "  |  M = efek  |  N = musik");
 }
 
 /** Membuka layar Main online. `roomCode` dari link undangan, null kalau dibuka dari layar judul. */

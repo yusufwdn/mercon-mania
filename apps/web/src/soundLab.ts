@@ -84,7 +84,7 @@ function wireUnlockAndMute(): void {
   window.addEventListener("keydown", (event) => {
     unlock();
     if (event.code === "KeyM") {
-      engine.toggleMute();
+      engine.setEffectsOn(!engine.effectsOn);
       updateStatus();
     }
   }, { capture: true });
@@ -93,7 +93,7 @@ function wireUnlockAndMute(): void {
 function updateStatus(): void {
   if (!engine.isRunning) {
     status.textContent = "Audio: belum nyala, klik tombol apa saja";
-  } else if (engine.isMuted) {
+  } else if (!engine.effectsOn) {
     status.textContent = "Audio: mute (tekan M)";
   } else {
     status.textContent = "Audio: nyala";

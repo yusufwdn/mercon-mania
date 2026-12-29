@@ -1,6 +1,12 @@
-import { createMatch, GANG_KAMPUNG_CONFIG, TILE_UNITS, type GameEvent } from "@mercon-mania/game";
+import { createMatch, GANG_KAMPUNG_CONFIG, TILE_UNITS, type GameEvent, type GameState } from "@mercon-mania/game";
 import { describe, expect, it } from "vitest";
-import { columnToPan, eventsToCues, PAN_WIDTH } from "./soundCues";
+import {
+  columnToPan,
+  eventsToCues,
+  HORN_REPEAT_SECONDS,
+  motorcadeCrossingSeconds,
+  PAN_WIDTH,
+} from "./soundCues";
 
 const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: 2 }, 1);
 const width = state.map.width;
@@ -103,6 +109,52 @@ describe("eventsToCues", () => {
       "envelopeCollected",
       "envelopesSpilled",
       "playerRespawned",
+    ]);
+  });
+});
+
+describe("motorcade sounds", () => {
+  /** State dengan rombongan motor yang sedang lewat ke arah `direction`. */
+  function withMotorcade(direction: 1 | -1): GameState {
+    return {
+      ...state,
+      hazard: { kind: "motorcade", seed: 1, nextTick: 0, count: 1, current: { startTick: 0, row: 3, direction } },
+    };
+  }
+
+  it("honks twice during the warning, the second honk one second later", () => {
+    const cues = eventsToCues([{ type: "hazardWarning", kind: "motorcade", row: 3 }], withMotorcade(1));
+
+    expect(cues).toEqual([{ sound: "motorHorn", pan: 0, intensity: 1, repeatAfterSeconds: HORN_REPEAT_SECONDS }]);
+  });
+
+  it("moves the passing bikes from the side they enter to the other side while they cross", () => {
+    const fromLeft = eventsToCues([{ type: "hazardStarted", kind: "motorcade" }], withMotorcade(1));
+    const fromRight = eventsToCues([{ type: "hazardStarted", kind: "motorcade" }], withMotorcade(-1));
+
+    expect(fromLeft[0]).toMatchObject({ sound: "motorcadePass", pan: -PAN_WIDTH });
+    expect(fromLeft[0]?.sweep).toEqual({ to: PAN_WIDTH, seconds: motorcadeCrossingSeconds(width) });
+    expect(fromRight[0]?.pan).toBe(PAN_WIDTH);
+    expect(fromRight[0]?.sweep?.to).toBe(-PAN_WIDTH);
+  });
+
+  it("takes 1.9 seconds to cross the 21-tile map, matching the bikes on screen", () => {
+    expect(width).toBe(21);
+    expect(motorcadeCrossingSeconds(width)).toBeCloseTo(1.9);
+  });
+
+  it("keeps the other hazards in the middle without moving or repeating", () => {
+    const cues = eventsToCues(
+      [
+        { type: "hazardWarning", kind: "blackout", row: 0 },
+        { type: "hazardStarted", kind: "blackout" },
+      ],
+      state,
+    );
+
+    expect(cues).toEqual([
+      { sound: "lightsFlicker", pan: 0, intensity: 1 },
+      { sound: "powerDown", pan: 0, intensity: 1 },
     ]);
   });
 });

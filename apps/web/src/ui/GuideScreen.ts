@@ -249,12 +249,13 @@ function buildPages(settings: RoundSettings): GuidePage[] {
           ["V", "ganti kamera: miring atau tepat dari atas"],
           ["R", "ulang ronde ini dengan peta baru (skor tidak berubah)"],
           ["Esc", "kembali ke menu"],
-          ["M", "suara nyala atau mati"],
+          ["M", "efek suara nyala atau mati"],
+          ["N", "musik nyala atau mati (lagu dipilih di Pengaturan)"],
         ]),
         paragraph("Main online: W A S D atau panah untuk jalan, Spasi atau Enter untuk mercon, Esc untuk keluar room."),
         paragraph(
           "Layar sentuh (HP): geser jempol di separuh kiri layar untuk jalan, ketuk DOR untuk menaruh mercon. " +
-            "Tombol Menu, Kamera, Peta baru, dan Suara ada di kiri atas; Menu diketuk dua kali supaya tidak kesenggol.",
+            "Tombol Menu, Kamera, Peta baru, efek suara, dan musik ada di kiri atas; Menu diketuk dua kali supaya tidak kesenggol.",
         ),
       ],
     },

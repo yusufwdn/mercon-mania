@@ -1,0 +1,53 @@
+/*
+ * Tombol ikon efek suara dan musik (audioIcons.ts).
+ * - .audio-toggles: pojok kanan bawah, di menu maupun ronde keyboard (AudioToggles.ts).
+ *   Di atas layar menu supaya bisa diklik dari mana saja.
+ * - Di baris tombol ronde layar sentuh, ikon yang sama ikut gaya .round-buttons button.
+ */
+.audio-toggles {
+  position: fixed;
+  right: calc(12px + env(safe-area-inset-right));
+  bottom: calc(10px + env(safe-area-inset-bottom));
+  z-index: 40;
+  display: flex;
+  gap: 6px;
+}
+
+.audio-toggles[hidden] {
+  display: none;
+}
+
+.audio-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 38px;
+  height: 34px;
+  padding: 0;
+  border-radius: 9px;
+  background: rgba(42, 28, 48, 0.85);
+  color: var(--gold);
+  touch-action: manipulation;
+}
+
+.audio-toggle.off {
+  color: var(--dim);
+}
+
+.round-buttons .audio-toggle {
+  width: 36px;
+  height: 31px;
+}
+
+/* Layar Pengaturan (PreferencesScreen.ts): satu kartu, jadi kotaknya lebih sempit dari Atur ronde. */
+#preferences[hidden] {
+  display: none;
+}
+
+.preferences-box {
+  width: 620px;
+}
+
+.preferences-box .settings-form {
+  grid-template-columns: 1fr;
+}

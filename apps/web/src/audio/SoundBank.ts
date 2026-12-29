@@ -1,4 +1,4 @@
-import type { AudioEngine } from "./AudioEngine";
+import type { AudioEngine, PanSweep } from "./AudioEngine";
 import { SYNTH_RECIPES, type SoundName } from "./sounds";
 
 /** Sumber bunyi untuk satu nama suara: resep sintesis atau file yang sudah di-decode. */
@@ -10,6 +10,8 @@ export interface PlayOptions {
   pan?: number;
   /** Berapa kejadian sejenis yang digabung jadi satu bunyi. Default 1. */
   intensity?: number;
+  /** Arah bergeser selama berbunyi, dari `pan` ke `sweep.to`. Default diam di `pan`. */
+  sweep?: PanSweep;
 }
 
 /** Variasi kecepatan putar file, plus minus 5 persen, supaya file yang sama tidak monoton. */
@@ -29,9 +31,9 @@ export class SoundBank {
 
   constructor(private readonly engine: AudioEngine) {}
 
-  /** Memainkan satu suara. Diam saja kalau audio belum dibuka atau sedang mute. */
+  /** Memainkan satu suara. Diam saja kalau audio belum dibuka atau efek suara dimatikan. */
   play(name: SoundName, options: PlayOptions = {}): void {
-    const target = this.engine.openVoice(options.pan ?? 0);
+    const target = this.engine.openVoice(options.pan ?? 0, options.sweep);
     if (target === null) {
       return;
     }

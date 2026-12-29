@@ -2,10 +2,11 @@ import { canGoFullscreen, enterFullscreen, isFullscreen } from "./fullscreen";
 import { withKeyHint } from "./keyHint";
 
 /** Permintaan dari layar judul, dikerjakan main.ts di awal frame berikutnya. */
-export type TitleRequest = "play" | "online" | "settings" | "guide" | "customize";
+export type TitleRequest = "play" | "online" | "settings" | "preferences" | "guide" | "customize";
 
 /**
- * Layar judul: nama game, tombol Main, Main online, Atur ronde, Cara main, dan Ganti baju, dan
+ * Layar judul: nama game, tombol Main, Main online, Atur ronde, Cara main, Ganti baju, dan
+ * Pengaturan, dan
  * ringkasan pengaturan ronde.
  * Tampil di atas arena yang sedang berjalan dengan bot saja, jadi menu tidak terasa mati.
  *
@@ -15,7 +16,7 @@ export type TitleRequest = "play" | "online" | "settings" | "guide" | "customize
  * sebagai mercon di tick pertama ronde.
  *
  * Tombol: Enter atau Spasi = Main, O = Main online, S = Atur ronde, H = Cara main,
- * C = Ganti baju.
+ * C = Ganti baju, P = Pengaturan.
  * Bisa juga diklik atau diketuk. Di mode sentuh, petunjuk tombol keyboard disembunyikan
  * (kelas key-hint) dan muncul tombol Layar penuh kalau browsernya mendukung (fullscreen.ts).
  */
@@ -46,6 +47,7 @@ export class TitleScreen {
       this.createButton("Atur ronde", "S", "settings"),
       this.createButton("Cara main", "H", "guide"),
       this.createButton("Ganti baju", "C", "customize"),
+      this.createButton("Pengaturan", "P", "preferences"),
     );
 
     this.info = document.createElement("p");
@@ -77,7 +79,7 @@ export class TitleScreen {
 
   /**
    * Menampilkan layar judul dengan ringkasan pengaturan, misalnya "1 pemain lawan 7 bot
-   * normal", dan petunjuk tombol keyboard di belakangnya (misalnya "M = suara") yang
+   * normal", dan petunjuk tombol keyboard di belakangnya (misalnya "M = efek") yang
    * disembunyikan di mode sentuh.
    */
   show(infoText: string, keyText: string): void {
@@ -129,6 +131,8 @@ export class TitleScreen {
       this.request = "guide";
     } else if (event.code === "KeyC") {
       this.request = "customize";
+    } else if (event.code === "KeyP") {
+      this.request = "preferences";
     }
   }
 }
