@@ -176,6 +176,10 @@ sehingga misalnya lampu padam terdengar mirip ledakan. Menulis "no boom, no bass
 menyebut nada tinggi di prompt cukup untuk memisahkannya. Kalau hasil masih condong ke
 gaya yang sama, naikkan setelan kepatuhan prompt di generator (dari 0,3 ke sekitar 0,6).
 
+Suara yang mengikuti gerakan di arena dibuat sepanjang gerakannya: rombongan motor
+melintas dalam 1,9 detik, jadi filenya 2 detik dan kencang sejak awal. Arah kiri-kanannya
+digeser oleh kode (`soundCues.ts`), bukan oleh file.
+
 Status: semua suara di tabel sudah punya file. Prompt dan durasi di tabel adalah yang
 dipakai untuk file tersebut. Sintesis tetap ada di kode sebagai cadangan kalau file
 dihapus atau gagal dimuat.
@@ -194,7 +198,7 @@ dihapus atau gagal dimuat.
 | `roundEnded` | Ronde selesai | 1,5 dtk | Large traditional mosque drum struck twice slowly with a padded mallet, deep resonant low boom, warm wooden body, close-mic |
 | `bombFizzled` | Mercon melempem di air | 0,8 dtk | Firecracker fuse extinguished in water, sharp hiss and a small splash |
 | `motorHorn` | Peringatan rombongan motor | 1,0 dtk | Small motorbike horn beeping twice, short and nasal |
-| `motorcadePass` | Rombongan motor lewat | 3,0 dtk | Group of small motorbikes passing by fast from left to right, revving engines |
+| `motorcadePass` | Rombongan motor lewat | 2,0 dtk | Group of small motorbikes speeding past very close, loud revving engines right from the start, then quickly fading away |
 | `lightsFlicker` | Peringatan mati lampu | 1,0 dtk | Fluorescent tube light flickering, rapid thin electrical ticking and bright buzzing, high frequency, no bass, no impact |
 | `powerDown` | Lampu padam | 1,0 dtk | Small light switch click, then a thin high-pitched electrical whine winding down to silence, no boom, no bass, no impact |
 | `powerOn` | Lampu menyala lagi | 0,8 dtk | Breaker switched on, electrical hum rising back to life |
