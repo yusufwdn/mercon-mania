@@ -208,7 +208,25 @@ dihapus atau gagal dimuat.
 | `distantBedug` | Suasana: bedug jauh | 2,0 dtk | Single mosque drum hit far away, long echo, quiet |
 | `distantFirecrackers` | Suasana: mercon tetangga | 2,0 dtk | String of small firecrackers popping far away in a neighborhood, muffled |
 
-Musik latar ronde dan musik menu belum ada, dikerjakan di tahap seni.
+### Musik latar
+
+Dua lagu instrumental yang diputar berulang selama ronde (ADR-0020). Nama file mengikuti
+`MUSIC_TRACKS` di `apps/web/src/audio/musicTracks.ts`, ditaruh di
+`apps/web/src/assets/music/`. Menu tidak memakai musik, cukup suasana malam.
+
+| Nama file | Nama di Pengaturan | Durasi | Prompt |
+|---|---|---|---|
+| `pawaiTakbiran` | Pawai Takbiran | 60 dtk | Instrumental background music for a playful party video game, festive Indonesian night street parade, 110 BPM, steady kendang drum groove, light bedug drum accents only on downbeats, bright angklung bamboo melody on top, wooden kentongan accents, cheerful and bouncy. Seamless game loop: starts directly in the groove with no intro, constant energy throughout, no build-up, no ending, no fade out. No vocals. |
+| `koploJenaka` | Koplo Jenaka | 60 dtk | Instrumental background music for a playful party video game, Indonesian dangdut koplo style, 130 BPM, energetic kendang koplo rhythm, bamboo suling flute melody, groovy bass, comedic and upbeat. Seamless game loop: starts directly in the groove with no intro, constant energy throughout, no build-up, no ending, no fade out. No vocals. |
+
+Catatan membuat lagu:
+- Coba arah musiknya dulu dengan potongan 10 detik sebelum membuat lagu penuh; ongkos
+  generator musik dihitung per detik.
+- Lagu untuk loop harus diminta tanpa intro, tanpa penutup, dan tanpa fade out, lalu
+  sambungan akhir ke awal didengarkan dulu sebelum file masuk repo.
+- Bedug cukup sebagai aksen. Bagian bas milik ledakan; melodi ditaruh di alat bernada
+  tinggi (angklung, suling) supaya tidak tertutup efek suara.
+- Musik diputar sekitar 0,35 dari volume efek suara, jadi dengarkan dengan volume pelan.
 
 Tidak memakai rekaman takbir sebagai efek suara.
 
