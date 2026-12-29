@@ -1,8 +1,11 @@
 import {
+  BLAST_POWER_UPS,
   MAX_BOMB_CAPACITY,
   MAX_BOMB_RANGE,
+  MAX_ROKET_RANGE,
   MAX_SPEED_TILES_PER_SECOND,
   POWER_UP_KINDS,
+  ROKET_RANGE_BONUS,
   winsNeeded,
   type PowerUpKind,
 } from "@mercon-mania/game";
@@ -10,7 +13,7 @@ import { loadLook } from "../character/lookStorage";
 import { BOMB_TIER_STYLES, BOMB_TIERS, type BombTierStyle } from "../render/bombTiers";
 import { POWER_UP_COLORS } from "../render/effects";
 import { GuideStage } from "../render/guide/GuideStage";
-import type { GuideSceneId } from "../render/guide/guideScenes";
+import { STAT_POWER_UPS, type GuideSceneId } from "../render/guide/guideScenes";
 import { colorToCss } from "../render/palette";
 import { formatDuration, type RoundSettings } from "../settings/roundSettings";
 import { withKeyHint } from "./keyHint";
@@ -24,7 +27,21 @@ const POWER_UP_GUIDE: Readonly<Record<PowerUpKind, { name: string; effect: strin
     effect: `Lari 1 petak per detik lebih cepat (paling cepat ${MAX_SPEED_TILES_PER_SECOND}).`,
   },
   kick: { name: "Sandal Jepit", effect: "Jalan menabrak mercon untuk menendangnya sampai mentok." },
+  roket: {
+    name: "Kembang Api Roket",
+    effect:
+      `Ledakan lurus ke depan dan belakang, searah hadapmu saat menaruh, ${ROKET_RANGE_BONUS} petak lebih jauh ` +
+      `(paling jauh ${MAX_ROKET_RANGE}). Ke samping tidak kena.`,
+  },
+  kincir: {
+    name: "Kembang Api Kincir",
+    effect: "Ledakan ke empat arah miring dan melompati tiang. Lorong lurus di sebelahnya aman.",
+  },
+  tembus: { name: "Mercon Tembus", effect: "Ledakan plus yang menembus kardus, jadi beberapa kardus hancur sekaligus." },
 };
+
+/** Jenis mercon, urut seperti POWER_UP_KINDS. */
+const BLAST_TYPE_POWER_UPS: readonly PowerUpKind[] = POWER_UP_KINDS.filter((kind) => BLAST_POWER_UPS[kind] !== undefined);
 
 /**
  * Satu halaman Cara main.
@@ -265,7 +282,20 @@ function buildPages(settings: RoundSettings): GuidePage[] {
       title: "Power-up",
       body: [
         paragraph("Kadang keluar dari kardus yang hancur. Ambil dengan berjalan di atasnya."),
-        ...POWER_UP_KINDS.map((kind) => powerUpItem(kind)),
+        ...STAT_POWER_UPS.map((kind) => powerUpItem(kind)),
+      ],
+    },
+    {
+      scene: "blastTypes",
+      tab: "Jenis",
+      title: "Jenis mercon",
+      body: [
+        paragraph(
+          "Power-up langka yang mengganti bentuk ledakan merconmu sampai kamu mengambil jenis lain, " +
+            "juga setelah muncul lagi di mode THR. Mercon yang sudah ditaruh tidak berubah.",
+        ),
+        ...BLAST_TYPE_POWER_UPS.map((kind) => powerUpItem(kind)),
+        paragraph("Bentuk mercon lawan menunjukkan jenisnya: roket rebah searah ledakan, kincir berbaling-baling, tembus berpaku."),
       ],
     },
     {

@@ -1,4 +1,4 @@
-import { TICKS_PER_SECOND, TILE_UNITS, type GameMode, type GameState, type PlayerState } from "@mercon-mania/game";
+import { TICKS_PER_SECOND, TILE_UNITS, type BlastType, type GameMode, type GameState, type PlayerState } from "@mercon-mania/game";
 import { pingLevel } from "../net/PingMeter";
 import { colorToCss, PLAYER_COLORS } from "../render/palette";
 import { DIFFICULTY_LABELS, type RoundSettings } from "../settings/roundSettings";
@@ -185,10 +185,19 @@ function formatTimeLeft(state: GameState): string {
   return `${minutes}:${String(seconds).padStart(2, "0")}`;
 }
 
+/** Nama pendek jenis mercon di HUD. Bentuk plus (bawaan) tidak ditulis. */
+const BLAST_TYPE_LABELS: Readonly<Record<BlastType, string>> = {
+  plus: "",
+  roket: "Roket",
+  kincir: "Kincir",
+  tembus: "Tembus",
+};
+
 /**
  * Ringkasan satu pemain. Kecepatan diubah kembali ke petak per detik:
  * 100 unit/tick x 60 / 1200 = 5. Di mode THR jumlah amplop ditulis paling depan, dan
  * pemain gosong menampilkan hitung mundur muncul kembali (riseTicks 100 -> "muncul 2").
+ * Jenis mercon ditulis paling belakang, contoh "P1  Api 3  Mercon 2  Lari 5  Roket".
  */
 function describePlayer(player: PlayerState, mode: GameMode, nameOf: PlayerNamer): string {
   const name = nameOf(player.id);
@@ -204,7 +213,8 @@ function describePlayer(player: PlayerState, mode: GameMode, nameOf: PlayerNamer
   }
   const speed = (player.speed * TICKS_PER_SECOND) / TILE_UNITS;
   const kick = player.canKick ? "  Tendang" : "";
-  return `${label}  Api ${player.bombRange}  Mercon ${player.bombCapacity}  Lari ${speed}${kick}`;
+  const blast = player.blastType === "plus" ? "" : `  ${BLAST_TYPE_LABELS[player.blastType]}`;
+  return `${label}  Api ${player.bombRange}  Mercon ${player.bombCapacity}  Lari ${speed}${kick}${blast}`;
 }
 
 function createSpan(className: string): HTMLElement {

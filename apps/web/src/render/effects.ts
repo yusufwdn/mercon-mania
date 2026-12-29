@@ -10,7 +10,7 @@ import {
   RingGeometry,
   SphereGeometry,
 } from "three";
-import type { PowerUpKind } from "@mercon-mania/game";
+import type { BlastAxis, BlastType, PowerUpKind } from "@mercon-mania/game";
 import { BOMB_TIER_STYLES, BOMB_TIERS, bombTier, type BombTier } from "./bombTiers";
 
 // Model mercon, api, dan power-up. Keduanya sering dibuat dan dihapus selama ronde, jadi geometri dan
@@ -25,6 +25,9 @@ const bombBandGeometry = new CylinderGeometry(0.176, 0.176, 0.05, 16);
 const fuseGeometry = new CylinderGeometry(0.018, 0.018, 0.16, 6);
 const sparkGeometry = new SphereGeometry(0.055, 8, 6);
 const flameGeometry = new BoxGeometry(0.92, 0.4, 0.92);
+const roketNoseGeometry = new ConeGeometry(0.17, 0.2, 16);
+const kincirBladeGeometry = new BoxGeometry(0.2, 0.025, 0.07);
+const tembusSpikeGeometry = new ConeGeometry(0.05, 0.16, 8);
 
 /** Material tabung dan pita untuk setiap tingkat mercon (bombTiers.ts), dibuat sekali. */
 const tierMaterials = new Map<BombTier, { body: MeshStandardMaterial; band: MeshStandardMaterial }>(
@@ -55,6 +58,18 @@ const flameMaterial = new MeshStandardMaterial({
 });
 
 /**
+ * Warna penanda jenis mercon (moncong roket, baling-baling kincir, paku tembus). Sama
+ * dengan warna alas power-up jenis itu, supaya pemain bisa mencocokkan mercon yang
+ * tergeletak dengan power-up yang diambil pemiliknya.
+ */
+const ROKET_COLOR = 0xffd60a;
+const KINCIR_COLOR = 0xf72585;
+const TEMBUS_COLOR = 0xced4da;
+const roketMaterial = new MeshStandardMaterial({ color: ROKET_COLOR, roughness: 0.4 });
+const kincirMaterial = new MeshStandardMaterial({ color: KINCIR_COLOR, roughness: 0.5 });
+const tembusMaterial = new MeshStandardMaterial({ color: TEMBUS_COLOR, roughness: 0.25, metalness: 0.6 });
+
+/**
  * Model satu mercon.
  * - group: seluruh mercon, digeser dan dianimasikan berdenyut oleh GameView.
  * - spark: percikan di ujung sumbu, dikedipkan terpisah.
@@ -68,9 +83,17 @@ export interface BombModel {
  * Membuat mercon: tabung dengan pita, sumbu, dan percikan di ujungnya. Warna, ukuran,
  * dan jumlah pita mengikuti tingkat mercon dari jangkauannya (bombTiers.ts): biasa merah
  * 2 pita, kuat oranye 3 pita, dahsyat ungu 4 pita menyala.
- * Titik asal di dasar mercon. Dipanggil dari GameView setiap ada mercon baru di state.
+ *
+ * Bentuk ledakan terbaca dari bentuk modelnya (ADR-0021):
+ * - plus: tabung berdiri biasa.
+ * - roket: tabung rebah searah garis ledakannya (axis), moncong kuning di kedua ujung.
+ * - kincir: tabung berdiri dengan empat baling-baling merah muda ke arah diagonal.
+ * - tembus: tabung berdiri dengan empat paku perak ke empat arah lurus.
+ *
+ * Titik asal di dasar mercon. Dipanggil dari GameView setiap ada mercon baru di state,
+ * dan dari layar Cara main.
  */
-export function buildBomb(range: number): BombModel {
+export function buildBomb(range: number, blastType: BlastType = "plus", axis: BlastAxis = "horizontal"): BombModel {
   const tier = bombTier(range);
   const style = BOMB_TIER_STYLES[tier];
   const materials = tierMaterials.get(tier);
@@ -81,6 +104,14 @@ export function buildBomb(range: number): BombModel {
   const model = new Group();
   model.scale.setScalar(BOMB_SCALE * style.scale);
   group.add(model);
+
+  if (blastType === "roket") {
+    const spark = buildLyingRoket(model, materials, style.bands, axis);
+    group.traverse((part) => {
+      part.castShadow = true;
+    });
+    return { group, spark };
+  }
 
   const body = new Mesh(bombBodyGeometry, materials.body);
   body.position.y = 0.21;
@@ -102,10 +133,93 @@ export function buildBomb(range: number): BombModel {
   spark.position.set(0.05, 0.57, 0);
   model.add(spark);
 
+  if (blastType === "kincir") {
+    addKincirBlades(model);
+  } else if (blastType === "tembus") {
+    addTembusSpikes(model);
+  }
+
   group.traverse((part) => {
     part.castShadow = true;
   });
   return { group, spark };
+}
+
+/**
+ * Isi model mercon roket: tabung rebah sepanjang sumbu x, moncong di kedua ujung (ledakan
+ * roket jalan ke dua arah), sumbu tegak di tengah. Untuk sumbu vertical (atas dan bawah
+ * di peta = sumbu z dunia), semuanya diputar 90 derajat.
+ * Dipanggil dari buildBomb. Mengembalikan percikan supaya bisa dikedipkan GameView.
+ */
+function buildLyingRoket(
+  model: Group,
+  materials: { body: MeshStandardMaterial; band: MeshStandardMaterial },
+  bands: number,
+  axis: BlastAxis,
+): Mesh {
+  const lying = new Group();
+  lying.rotation.y = axis === "vertical" ? Math.PI / 2 : 0;
+  model.add(lying);
+
+  // Tabung setinggi 0,42 direbahkan ke sumbu x, dasarnya menyentuh lantai (jari-jari 0,17).
+  const body = new Mesh(bombBodyGeometry, materials.body);
+  body.rotation.z = Math.PI / 2;
+  body.position.y = 0.17;
+  lying.add(body);
+  for (let i = 0; i < bands; i++) {
+    const band = new Mesh(bombBandGeometry, materials.band);
+    band.rotation.z = Math.PI / 2;
+    band.position.set(-0.13 + (0.26 * i) / Math.max(1, bands - 1), 0.17, 0);
+    lying.add(band);
+  }
+  for (const side of [-1, 1]) {
+    const nose = new Mesh(roketNoseGeometry, roketMaterial);
+    nose.rotation.z = -side * (Math.PI / 2);
+    nose.position.set(side * 0.31, 0.17, 0);
+    lying.add(nose);
+  }
+
+  const fuse = new Mesh(fuseGeometry, fuseMaterial);
+  fuse.position.set(0.02, 0.4, 0);
+  fuse.rotation.z = -0.3;
+  lying.add(fuse);
+  const spark = new Mesh(sparkGeometry, sparkMaterial);
+  spark.position.set(0.05, 0.48, 0);
+  lying.add(spark);
+  return spark;
+}
+
+/**
+ * Empat baling-baling kincir di tengah tabung, mengarah ke empat diagonal (45, 135, 225,
+ * dan 315 derajat), sama dengan arah ledakan kincir. Dipanggil dari buildBomb.
+ */
+function addKincirBlades(model: Group): void {
+  for (let i = 0; i < 4; i++) {
+    const angle = Math.PI / 4 + (i * Math.PI) / 2;
+    const blade = new Mesh(kincirBladeGeometry, kincirMaterial);
+    blade.position.set(Math.cos(angle) * 0.26, 0.3, Math.sin(angle) * 0.26);
+    blade.rotation.y = -angle;
+    blade.rotation.x = 0.5;
+    model.add(blade);
+  }
+}
+
+/**
+ * Empat paku perak yang menembus keluar dari tabung ke empat arah lurus, sama dengan
+ * arah ledakan tembus. Dipanggil dari buildBomb.
+ */
+function addTembusSpikes(model: Group): void {
+  for (let i = 0; i < 4; i++) {
+    const angle = (i * Math.PI) / 2;
+    const spike = new Mesh(tembusSpikeGeometry, tembusMaterial);
+    // Kerucut menunjuk ke +y; dimiringkan 90 derajat lalu diputar ke arahnya.
+    const holder = new Group();
+    holder.rotation.y = -angle;
+    spike.rotation.z = -Math.PI / 2;
+    spike.position.set(0.24, 0.21, 0);
+    holder.add(spike);
+    model.add(holder);
+  }
 }
 
 const chiliBodyGeometry = new CapsuleGeometry(0.07, 0.3, 4, 10);
@@ -188,7 +302,8 @@ export function buildFlame(): Mesh {
 // ---------------------------------------------------------------------------------------
 // Power-up. Placeholder dari bentuk dasar sampai ikon dari Google Flow masuk (v0.2).
 // Setiap jenis punya warna alas sendiri supaya bisa dikenali dari jauh:
-// oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran, hijau = Sandal Jepit.
+// oranye = Bubuk Mesiu, merah = Mercon Renteng, biru = Sepatu Lebaran, hijau = Sandal Jepit,
+// kuning = Kembang Api Roket, merah muda = Kembang Api Kincir, perak = Mercon Tembus.
 
 /** Warna alas setiap power-up. Dipakai juga layar Cara main supaya warnanya sama. */
 export const POWER_UP_COLORS: Readonly<Record<PowerUpKind, number>> = {
@@ -196,6 +311,9 @@ export const POWER_UP_COLORS: Readonly<Record<PowerUpKind, number>> = {
   bombs: 0xe63946,
   speed: 0x4cc9f0,
   kick: 0x52b788,
+  roket: ROKET_COLOR,
+  kincir: KINCIR_COLOR,
+  tembus: TEMBUS_COLOR,
 };
 
 /**
@@ -221,13 +339,21 @@ const shoeBodyGeometry = new BoxGeometry(0.3, 0.08, 0.14);
 const shoeAnkleGeometry = new BoxGeometry(0.12, 0.12, 0.14);
 const sandalSoleGeometry = new BoxGeometry(0.34, 0.04, 0.16);
 const sandalStrapGeometry = new BoxGeometry(0.16, 0.025, 0.025);
+const miniNoseGeometry = new ConeGeometry(0.05, 0.1, 10);
+const miniBladeGeometry = new BoxGeometry(0.15, 0.02, 0.07);
+const miniHubGeometry = new SphereGeometry(0.035, 8, 6);
+const miniSpikeGeometry = new ConeGeometry(0.025, 0.09, 6);
 
 const powerUpBaseMaterials: Record<PowerUpKind, MeshStandardMaterial> = {
   range: glowMaterial(POWER_UP_COLORS.range),
   bombs: glowMaterial(POWER_UP_COLORS.bombs),
   speed: glowMaterial(POWER_UP_COLORS.speed),
   kick: glowMaterial(POWER_UP_COLORS.kick),
+  roket: glowMaterial(POWER_UP_COLORS.roket),
+  kincir: glowMaterial(POWER_UP_COLORS.kincir),
+  tembus: glowMaterial(POWER_UP_COLORS.tembus),
 };
+const bladeLightMaterial = new MeshStandardMaterial({ color: 0xfff0f6, roughness: 0.5 });
 const sackMaterial = new MeshStandardMaterial({ color: 0x8d5a2b, roughness: 0.9 });
 const shoeMaterial = new MeshStandardMaterial({ color: 0xf5f0e6, roughness: 0.6 });
 const shoeSoleMaterial = new MeshStandardMaterial({ color: 0x1d3557, roughness: 0.8 });
@@ -269,7 +395,10 @@ export function buildPowerUp(kind: PowerUpKind): PowerUpModel {
   return { group, icon };
 }
 
-/** Ikon sesuai jenis: karung mesiu, tiga mercon terikat, sepatu, atau sandal jepit. */
+/**
+ * Ikon sesuai jenis: karung mesiu, tiga mercon terikat, sepatu, sandal jepit, roket
+ * kembang api, kincir, atau mercon berpaku (tembus).
+ */
 function buildPowerUpIcon(kind: PowerUpKind): Group {
   const icon = new Group();
   switch (kind) {
@@ -318,6 +447,48 @@ function buildPowerUpIcon(kind: PowerUpKind): Group {
         sandal.add(strap);
       }
       icon.add(sandal);
+      break;
+    }
+    case "roket": {
+      // Roket kembang api miring: tabung merah, moncong kuning, tongkat kayu di bawah.
+      const rocket = new Group();
+      rocket.rotation.z = -0.4;
+      const body = new Mesh(miniBombGeometry, bombBodyMaterial);
+      const nose = new Mesh(miniNoseGeometry, roketMaterial);
+      nose.position.y = 0.16;
+      const stick = new Mesh(stringGeometry, fuseMaterial);
+      stick.position.set(0.05, -0.2, 0);
+      rocket.add(body, nose, stick);
+      icon.add(rocket);
+      break;
+    }
+    case "kincir": {
+      // Kincir kertas rebah sedikit, empat baling-baling berselang warna, berbentuk X.
+      const wheel = new Group();
+      wheel.rotation.x = 0.6;
+      wheel.add(new Mesh(miniHubGeometry, kincirMaterial));
+      for (let i = 0; i < 4; i++) {
+        const angle = Math.PI / 4 + (i * Math.PI) / 2;
+        const blade = new Mesh(miniBladeGeometry, i % 2 === 0 ? kincirMaterial : bladeLightMaterial);
+        blade.position.set(Math.cos(angle) * 0.1, 0, Math.sin(angle) * 0.1);
+        blade.rotation.y = -angle;
+        wheel.add(blade);
+      }
+      icon.add(wheel);
+      break;
+    }
+    case "tembus": {
+      // Mercon kecil dengan empat paku perak ke empat arah lurus.
+      icon.add(new Mesh(miniBombGeometry, bombBodyMaterial));
+      for (let i = 0; i < 4; i++) {
+        const holder = new Group();
+        holder.rotation.y = (i * Math.PI) / 2;
+        const spike = new Mesh(miniSpikeGeometry, tembusMaterial);
+        spike.rotation.z = -Math.PI / 2;
+        spike.position.x = 0.09;
+        holder.add(spike);
+        icon.add(holder);
+      }
       break;
     }
   }
