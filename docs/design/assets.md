@@ -120,6 +120,9 @@ wajah hitam), pocong.
 | Ikon Mercon Renteng | Ikon 256 x 256 | Tahap seni | |
 | Ikon Sepatu Lebaran | Ikon 256 x 256 | Tahap seni | |
 | Ikon Sandal Jepit | Ikon 256 x 256 | Tahap seni | v0.3 memakai bentuk kode (sol dan tali V) |
+| Ikon Kembang Api Roket | Ikon 256 x 256 | Tahap seni | v0.6 memakai bentuk kode (roket merah, moncong kuning, tongkat) |
+| Ikon Kembang Api Kincir | Ikon 256 x 256 | Tahap seni | v0.6 memakai bentuk kode (kincir X merah muda dan putih) |
+| Ikon Mercon Tembus | Ikon 256 x 256 | Tahap seni | v0.6 memakai bentuk kode (mercon dengan paku perak) |
 | Penanda Lemparan Penonton | Bentuk kode (cincin merah berkedip) | v0.3 | Selesai, tidak butuh aset |
 | Amplop THR | Bentuk kode (amplop hijau, pita emas, segel merah) | v0.4 | Tumpukan di lantai sampai 4 lembar. Ikon 256 x 256 untuk HUD di tahap seni |
 

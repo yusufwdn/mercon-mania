@@ -296,7 +296,8 @@ mengambilnya dengan berjalan di atasnya.
 - Peluang kardus berisi power-up mengikuti pengaturan frekuensi: sedikit 15%, normal
   30%, banyak 45%.
 - Jenisnya diundi dengan bobot: Bubuk Mesiu, Mercon Renteng, dan Sepatu Lebaran
-  masing-masing 3, Sandal Jepit 1 (langka).
+  masing-masing 3, Sandal Jepit dan setiap jenis mercon 1 (langka). Dari total 13,
+  setiap power-up statistik sekitar 23% dan setiap power-up langka sekitar 7,7%.
 - Power-up diambil saat titik tengah pemain masuk ke petaknya. Kalau statistiknya sudah
   mentok, power-up tetap habis tanpa efek.
 
@@ -306,6 +307,20 @@ mengambilnya dengan berjalan di atasnya.
 | Mercon Renteng | Jumlah mercon aktif +1 | v0.1 |
 | Sepatu Lebaran | Kecepatan lari +1 petak/detik | v0.1 |
 | Sandal Jepit | Bisa menendang mercon sampai mentok | v0.3 |
+| Kembang Api Roket | Bentuk ledakan jadi roket: lurus searah hadap, jangkauan +2 | v0.6 |
+| Kembang Api Kincir | Bentuk ledakan jadi kincir: 4 arah diagonal, melompati tiang | v0.6 |
+| Mercon Tembus | Bentuk ledakan jadi tembus: plus yang menembus kardus | v0.6 |
+
+Aturan jenis mercon (aturan bentuknya di Bagian 4.3):
+
+- Jenis yang terakhir diambil yang berlaku, sampai mengambil jenis lain. Tidak bisa
+  kembali ke bentuk plus dalam ronde itu.
+- Tetap terbawa saat muncul kembali di mode THR, sama seperti power-up lain.
+- Mercon yang sudah ditaruh tidak berubah bentuk.
+- HUD menulis nama jenis di belakang statistik, contoh `P1  Api 3  Mercon 2  Lari 5  Roket`.
+- Model mercon menunjukkan jenisnya: roket rebah searah ledakan dengan moncong kuning,
+  kincir dengan baling-baling merah muda ke arah diagonal, tembus dengan paku perak.
+- Keseimbangan dicek dengan simulasi bot: `pnpm --filter @mercon-mania/game sim:blast`.
 
 Aturan tendangan (Sandal Jepit):
 
@@ -317,7 +332,6 @@ Aturan tendangan (Sandal Jepit):
 - Mercon tanpa pemilik (Lemparan Penonton) juga bisa ditendang. Pocong tidak bisa
   menendang.
 - Alasan teknisnya di `docs/decisions/ADR-0012-tile-stepped-bomb-slides.md`.
-| Mercon Tembus | Ledakan tidak berhenti di kardus (langka) | nanti |
 
 ## 6. Karakter dan kustomisasi
 
