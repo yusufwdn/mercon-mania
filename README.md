@@ -142,7 +142,9 @@ pnpm start          # build halaman, lalu jalankan server di port 8787 (atau POR
 ```
 
 Server punya `/health` untuk health check. Repo ini dideploy ke Render lewat
-`Dockerfile` dan `render.yaml` (Blueprint): setiap push ke `main` memicu deploy baru.
+`Dockerfile` dan `render.yaml` (Blueprint). Setiap push ke `main` menjalankan typecheck,
+test, dan build di GitHub Actions (`.github/workflows/ci.yml`), lalu memicu deploy lewat
+deploy hook Render kalau semuanya lolos.
 
 ## Arsitektur
 
