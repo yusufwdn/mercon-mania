@@ -61,7 +61,7 @@ import type { Snapshot } from "./snapshot";
  * Versi protokol. Dinaikkan setiap kali bentuk pesan berubah, supaya klien lama yang
  * masih terbuka di browser ditolak dengan pesan jelas, bukan rusak diam-diam.
  */
-export const PROTOCOL_VERSION = 7;
+export const PROTOCOL_VERSION = 8;
 
 /** Jumlah pemain paling banyak dalam satu room, sama dengan jumlah titik muncul. */
 export const MAX_ROOM_PLAYERS = 8;

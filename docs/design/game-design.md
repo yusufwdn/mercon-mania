@@ -182,8 +182,29 @@ Aturan penjalaran per arah, diperiksa petak demi petak dari dekat ke jauh:
 Beberapa mercon yang meledak di tick yang sama memakai peta sebelum ledakan: kardus yang
 hancur di tick itu tetap menghalangi mercon lain di tick yang sama.
 
-Bentuk ledakan dimodelkan sebagai data (daftar arah dan jangkauan) supaya varian lain
-(jenis mercon, Mercon Tembus) bisa ditambah tanpa membongkar logic.
+Bentuk ledakan dimodelkan sebagai data (tabel `BLAST_RULES` di `bombs.ts`, ADR-0021),
+jadi aturan di atas berlaku untuk semua bentuk dengan dua pengecualian yang ditulis di
+tabelnya:
+
+| Bentuk | Arah | Jangkauan | Pengecualian |
+|---|---|---|---|
+| Plus (bawaan) | 4 arah lurus | jangkauan pemain | - |
+| Kembang Api Roket | 2 arah lurus di sumbu hadap pemain saat menaruh | jangkauan pemain + 2, paling jauh 9 | - |
+| Kembang Api Kincir | 4 arah diagonal | jangkauan pemain | Melompati dinding di dalam arena (tiang); pagar arena tetap menghentikan |
+| Mercon Tembus | 4 arah lurus | jangkauan pemain | Kardus hancur lalu api jalan terus; petak kardus tetap tidak menyala |
+
+Bentuk dan sumbu disalin ke mercon saat ditaruh, sama seperti jangkauan. Cabe rawit
+pocong dan Lemparan Penonton selalu berbentuk plus. Contoh di tempat terbuka dengan
+jangkauan 2 (M = mercon, X = api):
+
+```
+plus          roket (hadap kanan)    kincir
+. . X . .     . . . . . . . . .      X . . . X
+. . X . .     . . . . . . . . .      . X . X .
+X X M X X     X X X X M X X X X      . . M . .
+. . X . .     . . . . . . . . .      . X . X .
+. . X . .     . . . . . . . . .      X . . . X
+```
 
 ### 4.4 Gerakan
 

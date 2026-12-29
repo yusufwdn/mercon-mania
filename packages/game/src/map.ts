@@ -252,6 +252,15 @@ function validateLayout(layout: readonly string[], width: number, height: number
   }
 }
 
+/**
+ * true kalau petak (x, y) adalah pagar arena, yaitu baris atau kolom paling pinggir.
+ * Dipakai computeBlastArea: Kembang Api Kincir melompati dinding di dalam arena, tetapi
+ * berhenti di pagar.
+ */
+export function isMapBorder(map: GameMap, x: number, y: number): boolean {
+  return x === 0 || y === 0 || x === map.width - 1 || y === map.height - 1;
+}
+
 /** Karakter yang boleh dipakai di cetakan peta (lihat MapConfig.layout). */
 const LAYOUT_CHARS = new Set(["#", ".", "_"]);
 

@@ -13,7 +13,14 @@ export {
   tileIndex,
 } from "./map";
 export type { GameMap, MapConfig, MapId, TileKind, TilePos } from "./map";
-export { FLAME_TICKS, FUSE_TICKS, tryPlaceBomb } from "./bombs";
+export {
+  FLAME_TICKS,
+  FUSE_TICKS,
+  MAX_ROKET_RANGE,
+  ROKET_RANGE_BONUS,
+  computeBlastArea,
+  tryPlaceBomb,
+} from "./bombs";
 export {
   activeTicks,
   BLACKOUT_TICKS,
@@ -69,6 +76,8 @@ export {
 } from "./powerups";
 export { NO_INPUT } from "./state";
 export type {
+  BlastAxis,
+  BlastType,
   BombKind,
   BombState,
   EnvelopeState,

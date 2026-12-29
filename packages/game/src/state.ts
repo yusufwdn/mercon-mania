@@ -28,6 +28,23 @@ export type GameMode = "survival" | "thr";
 export type PlayerStatus = "alive" | "burned" | "pocong";
 
 /**
+ * Bentuk ledakan mercon (ADR-0021). Aturannya ada di computeBlastArea (bombs.ts).
+ * - plus: empat arah lurus, berhenti di dinding dan kardus. Bentuk bawaan.
+ * - roket: Kembang Api Roket, lurus ke dua arah di sumbu hadap pemain saat menaruh,
+ *   jangkauan +2.
+ * - kincir: Kembang Api Kincir, empat arah diagonal, melompati tiang, berhenti di kardus
+ *   dan pagar arena.
+ * - tembus: Mercon Tembus, empat arah lurus, menghancurkan kardus lalu jalan terus.
+ */
+export type BlastType = "plus" | "roket" | "kincir" | "tembus";
+
+/**
+ * Sumbu ledakan roket: horizontal (kiri dan kanan) atau vertical (atas dan bawah).
+ * Bentuk lain tidak memakai sumbu.
+ */
+export type BlastAxis = "horizontal" | "vertical";
+
+/**
  * Satu pemain.
  * - x, y: posisi titik tengah pemain dalam unit (1 petak = 1200). Selalu berada di garis
  *   tengah baris atau kolom (ADR-0005).
@@ -39,6 +56,8 @@ export type PlayerStatus = "alive" | "burned" | "pocong";
  * - cabeCooldownTicks: sisa jeda sebelum pocong boleh menaruh cabe rawit lagi.
  * - bombCapacity: jumlah mercon yang boleh aktif bersamaan.
  * - bombRange: jangkauan ledakan dalam petak, ke setiap arah.
+ * - blastType: bentuk ledakan mercon pemain ini. "plus" di awal ronde, tetap terbawa
+ *   saat muncul kembali di mode THR.
  * - canKick: sudah mengambil Sandal Jepit, jadi bisa menendang mercon (kick.ts).
  * - envelopes: amplop THR yang sedang dipegang. Selalu 0 di Bertahan Hidup.
  * - invulnerableTicks: sisa tick kebal api setelah muncul kembali di mode THR.
@@ -54,6 +73,7 @@ export interface PlayerState {
   cabeCooldownTicks: number;
   bombCapacity: number;
   bombRange: number;
+  blastType: BlastType;
   canKick: boolean;
   envelopes: number;
   invulnerableTicks: number;
@@ -72,6 +92,8 @@ export type BombKind = "mercon" | "cabeRawit";
  * - fuseTicks: sisa tick sebelum meledak (150 = 2,5 detik saat baru ditaruh).
  * - range: jangkauan ledakan, disalin dari pemain saat menaruh. Power-up yang diambil
  *   setelahnya tidak mengubah mercon yang sudah ditaruh.
+ * - blastType, axis: bentuk ledakan dan sumbunya, disalin dari pemain saat menaruh
+ *   (sumbu dari arah hadap). Sama seperti range, tidak berubah lagi, juga saat ditendang.
  * - slide: arah luncur kalau sedang ditendang, null kalau diam.
  * - slideTicks: sisa tick sampai mercon yang meluncur maju ke petak berikutnya. Tampilan
  *   memakainya untuk menghaluskan gerak di antara dua petak.
@@ -84,6 +106,8 @@ export interface BombState {
   tileY: number;
   fuseTicks: number;
   range: number;
+  blastType: BlastType;
+  axis: BlastAxis;
   slide: Direction | null;
   slideTicks: number;
 }

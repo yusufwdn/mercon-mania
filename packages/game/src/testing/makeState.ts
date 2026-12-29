@@ -1,5 +1,5 @@
 import type { GameMap } from "../map";
-import type { BombKind, BombState, GameState, PlayerInput, PlayerState, PlayerStatus } from "../state";
+import type { BlastAxis, BlastType, BombKind, BombState, Direction, GameState, PlayerInput, PlayerState, PlayerStatus } from "../state";
 import { POCONG_RISE_TICKS } from "../pocong";
 import { tileCenterUnits } from "../units";
 
@@ -12,6 +12,8 @@ export interface TestPlayer {
   cabeCooldownTicks?: number;
   bombCapacity?: number;
   bombRange?: number;
+  blastType?: BlastType;
+  facing?: Direction;
   speed?: number;
   canKick?: boolean;
   envelopes?: number;
@@ -36,7 +38,7 @@ export function makeState(
     id: index,
     x: tileCenterUnits(player.tileX),
     y: tileCenterUnits(player.tileY),
-    facing: "down",
+    facing: player.facing ?? "down",
     speed: player.speed ?? 80,
     status: player.status ?? "alive",
     // Pemain yang dibuat gosong mendapat hitung mundur penuh, supaya tidak langsung bangkit.
@@ -44,6 +46,7 @@ export function makeState(
     cabeCooldownTicks: player.cabeCooldownTicks ?? 0,
     bombCapacity: player.bombCapacity ?? 1,
     bombRange: player.bombRange ?? 2,
+    blastType: player.blastType ?? "plus",
     canKick: player.canKick ?? false,
     envelopes: player.envelopes ?? 0,
     invulnerableTicks: player.invulnerableTicks ?? 0,
@@ -76,7 +79,7 @@ export function makeState(
   };
 }
 
-/** Membuat mercon untuk test. */
+/** Membuat mercon untuk test. Bentuk bawaan plus; sumbu hanya dipakai roket. */
 export function makeBomb(
   id: number,
   ownerId: number,
@@ -85,8 +88,10 @@ export function makeBomb(
   fuseTicks: number,
   range = 2,
   kind: BombKind = "mercon",
+  blastType: BlastType = "plus",
+  axis: BlastAxis = "horizontal",
 ): BombState {
-  return { id, ownerId, kind, tileX, tileY, fuseTicks, range, slide: null, slideTicks: 0 };
+  return { id, ownerId, kind, tileX, tileY, fuseTicks, range, blastType, axis, slide: null, slideTicks: 0 };
 }
 
 /** Input yang hanya menekan tombol mercon. */
