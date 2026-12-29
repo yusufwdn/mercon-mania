@@ -25,7 +25,7 @@ import { loadTextureLibrary } from "./render/textureLibrary";
 import { clearSeedFromUrl, createRandomSeed, readSeedFromUrl, writeSeedToUrl } from "./seed";
 import { describeSettings, matchConfigFor } from "./settings/roundSettings";
 import { loadSettings } from "./settings/settingsStorage";
-import { applyUrlOverrides } from "./settings/urlOverrides";
+import { applyUrlOverrides, giveBlastType, readGivenBlastType } from "./settings/urlOverrides";
 import { readNetOptions } from "./net/netOptions";
 import { OnlineRoundController } from "./online/OnlineRoundController";
 import { readRoomCodeFromUrl } from "./online/onlineStorage";
@@ -106,6 +106,7 @@ await loadTextureLibrary();
 
 /** Pengaturan ronde: tersimpan di browser, ditimpa URL kalau ada (?players=, ?time=, dll). */
 let settings = applyUrlOverrides(loadSettings(), window.location.search);
+const givenBlastType = readGivenBlastType(window.location.search);
 const view = new GameView(requireElement("game"));
 view.setCameraMode(loadCameraMode(), true);
 const hud = new Hud(requireElement("hud"), requireElement("help"), requireElement("player-list"));
@@ -454,10 +455,12 @@ function showHazardWarnings(events: readonly GameEvent[], timeMs: number): void 
  * tekanan tombol. Mengembalikan state awal untuk MatchRunner.
  *
  * Bot memakai seed ronde, jadi membuka ulang ?seed= yang sama memberi bot yang sama.
+ * ?give= (urlOverrides.ts) memberi pemain keyboard bentuk ledakan sejak awal ronde.
  */
 function startMatch(seed: number, humans: number): GameState {
-  const state = createMatch(matchConfigFor(settings, seed), seed);
-  matchHumans = Math.min(humans, state.players.length);
+  const created = createMatch(matchConfigFor(settings, seed), seed);
+  matchHumans = Math.min(humans, created.players.length);
+  const state = giveBlastType(created, matchHumans, givenBlastType);
   bots = state.players
     .filter((player) => player.id >= matchHumans)
     .map((player) => new Bot(player.id, settings.botDifficulty, seed));

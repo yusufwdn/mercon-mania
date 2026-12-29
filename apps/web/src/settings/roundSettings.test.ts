@@ -7,7 +7,8 @@ import {
   matchConfigFor,
   parseSettings,
 } from "./roundSettings";
-import { applyUrlOverrides } from "./urlOverrides";
+import { createMatch, GANG_KAMPUNG_CONFIG } from "@mercon-mania/game";
+import { applyUrlOverrides, giveBlastType, readGivenBlastType } from "./urlOverrides";
 
 describe("parseSettings", () => {
   it("reads valid saved settings as they are", () => {
@@ -106,5 +107,20 @@ describe("describeSettings", () => {
     expect(describeSettings({ ...DEFAULT_SETTINGS, mode: "thr", map: "lapangan" })).toBe(
       "THR di Lapangan  |  1 pemain lawan 7 bot normal  |  3 ronde x 3 menit  |  lemparan penonton + bahaya arena",
     );
+  });
+});
+
+describe("?give= blast type", () => {
+  it("reads the three blast shape names and ignores the rest", () => {
+    expect(readGivenBlastType("?give=kincir")).toBe("kincir");
+    expect(readGivenBlastType("?give=bazoka")).toBeNull();
+    expect(readGivenBlastType("")).toBeNull();
+  });
+
+  it("gives the shape to keyboard players only", () => {
+    const state = createMatch({ map: GANG_KAMPUNG_CONFIG, playerCount: 4 }, 1);
+    const given = giveBlastType(state, 2, "roket");
+    expect(given.players.map((player) => player.blastType)).toEqual(["roket", "roket", "plus", "plus"]);
+    expect(giveBlastType(state, 2, null)).toBe(state);
   });
 });

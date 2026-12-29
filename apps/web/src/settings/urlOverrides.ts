@@ -1,4 +1,4 @@
-import type { BotDifficulty, GameMode } from "@mercon-mania/game";
+import type { BlastType, BotDifficulty, GameMode, GameState } from "@mercon-mania/game";
 import {
   DIFFICULTY_LABELS,
   MAX_HUMANS,
@@ -14,6 +14,13 @@ const MAP_NAMES: Readonly<Record<string, MapChoice>> = {
   lapangan: "lapangan",
   kali: "pinggirKali",
   acak: "acak",
+};
+
+/** Nama bentuk ledakan di URL untuk ?give= -> bentuk di kode. */
+const BLAST_NAMES: Readonly<Record<string, BlastType>> = {
+  roket: "roket",
+  kincir: "kincir",
+  tembus: "tembus",
 };
 
 /** Nama mode pendek di URL -> mode di kode. */
@@ -32,6 +39,8 @@ const MODE_NAMES: Readonly<Record<string, GameMode>> = {
 //   ?map=kali    peta: gang, lapangan, kali, acak
 //   ?hazards=0   bahaya arena: 0 mati, 1 menyala
 //   ?mode=thr    mode: bertahan, thr
+//   ?give=roket  pemain keyboard mulai ronde dengan bentuk ledakan roket, kincir, atau
+//                tembus, tanpa mencari power-up-nya dulu. Hanya main lokal.
 // Nilai dari URL tidak disimpan. Setelah layar Atur ronde ditutup, yang dipakai adalah
 // pengaturan dari layar itu.
 
@@ -52,6 +61,31 @@ export function applyUrlOverrides(settings: RoundSettings, search: string): Roun
     mode: readName(params, "mode", MODE_NAMES) ?? settings.mode,
     arenaHazards: readSwitch(params, "hazards") ?? settings.arenaHazards,
   });
+}
+
+/**
+ * Bentuk ledakan dari ?give= di URL, atau null kalau tidak ada atau tidak dikenal.
+ * Dipanggil main.ts sekali saat halaman dibuka.
+ */
+export function readGivenBlastType(search: string): BlastType | null {
+  return readName(new URLSearchParams(search), "give", BLAST_NAMES);
+}
+
+/**
+ * State ronde dengan pemain keyboard (id 0 sampai humans - 1) memegang bentuk ledakan
+ * `blastType`. Kalau blastType null, state dikembalikan apa adanya.
+ *
+ * Dipanggil dari: startMatch di main.ts, tepat setelah createMatch, untuk ?give=.
+ * Bot dan ronde di belakang menu (humans = 0) tidak ikut.
+ */
+export function giveBlastType(state: GameState, humans: number, blastType: BlastType | null): GameState {
+  if (blastType === null) {
+    return state;
+  }
+  return {
+    ...state,
+    players: state.players.map((player) => (player.id < humans ? { ...player, blastType } : player)),
+  };
 }
 
 /** Bilangan bulat dalam rentang [min, max] dari URL, atau null kalau tidak ada atau tidak valid. */
