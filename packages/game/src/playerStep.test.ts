@@ -68,7 +68,7 @@ describe("stepPlayerMovement", () => {
     // P1 muncul di (1, 1) (spawns[0]); mercon di (2, 1) menutup jalan ke kanan.
     expect(state.map.spawns[0]).toEqual({ x: 1, y: 1 });
     const blocked = bombTileIndices(state.map.width, [
-      { id: 1, kind: "mercon", ownerId: 1, tileX: 2, tileY: 1, fuseTicks: 100, range: 2, slide: null, slideTicks: 0 },
+      { id: 1, kind: "mercon", ownerId: 1, tileX: 2, tileY: 1, fuseTicks: 100, range: 2, blastType: "plus", axis: "horizontal", slide: null, slideTicks: 0 },
     ]);
     const moved = stepPlayerMovement(player, "right", state.map, blocked, null, 1);
     expect(moved.x).toBe(tileCenterUnits(1));

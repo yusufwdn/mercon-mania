@@ -124,6 +124,7 @@ export function createMatch(config: MatchConfig, seed: number): GameState {
     cabeCooldownTicks: 0,
     bombCapacity: BASE_BOMB_CAPACITY,
     bombRange: BASE_BOMB_RANGE,
+    blastType: "plus",
     canKick: false,
     envelopes: 0,
     invulnerableTicks: 0,

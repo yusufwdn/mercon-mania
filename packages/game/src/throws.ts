@@ -1,3 +1,4 @@
+import { PLUS_BLAST } from "./bombs";
 import { getTile, type GameMap } from "./map";
 import { isAlive } from "./pocong";
 import { Rng } from "./rng";
@@ -96,6 +97,7 @@ export function updateThrows(
       tileY: incoming.tileY,
       fuseTicks: THROWN_FUSE_TICKS,
       range: THROWN_RANGE,
+      ...PLUS_BLAST,
       slide: null,
       slideTicks: 0,
     };

@@ -1,6 +1,6 @@
-import { getTile, tileIndex, type GameMap, type TileKind, type TilePos } from "./map";
+import { getTile, isInsideMap, isMapBorder, tileIndex, type GameMap, type TileKind, type TilePos } from "./map";
 import { CABE_RAWIT_RANGE } from "./pocong";
-import type { BombState, FlameState, GameEvent, PlayerState } from "./state";
+import type { BlastAxis, BlastType, BombState, Direction, FlameState, GameEvent, PlayerState } from "./state";
 import { TICKS_PER_SECOND, unitsToTile } from "./units";
 
 /** Sumbu mercon: 2,5 detik (docs/design/game-design.md Bagian 4.3). */
@@ -9,13 +9,93 @@ export const FUSE_TICKS = 2.5 * TICKS_PER_SECOND;
 /** Lama api menyala: 0,5 detik. */
 export const FLAME_TICKS = 0.5 * TICKS_PER_SECOND;
 
-/** Empat arah penjalaran ledakan. */
-const BLAST_DIRECTIONS: readonly TilePos[] = [
+/** Tambahan jangkauan Kembang Api Roket dibanding jangkauan pemain. */
+export const ROKET_RANGE_BONUS = 2;
+
+/** Jangkauan Kembang Api Roket paling jauh, setelah tambahan. */
+export const MAX_ROKET_RANGE = 9;
+
+/** Empat arah lurus: bentuk plus dan tembus. */
+const STRAIGHT_DIRECTIONS: readonly TilePos[] = [
   { x: 1, y: 0 },
   { x: -1, y: 0 },
   { x: 0, y: 1 },
   { x: 0, y: -1 },
 ];
+
+/** Dua arah roket untuk setiap sumbu. */
+const AXIS_DIRECTIONS: Readonly<Record<BlastAxis, readonly TilePos[]>> = {
+  horizontal: [
+    { x: 1, y: 0 },
+    { x: -1, y: 0 },
+  ],
+  vertical: [
+    { x: 0, y: 1 },
+    { x: 0, y: -1 },
+  ],
+};
+
+/** Empat arah diagonal: bentuk kincir. */
+const DIAGONAL_DIRECTIONS: readonly TilePos[] = [
+  { x: 1, y: 1 },
+  { x: 1, y: -1 },
+  { x: -1, y: 1 },
+  { x: -1, y: -1 },
+];
+
+/**
+ * Aturan satu bentuk ledakan, dibaca computeBlastArea.
+ * - directions: arah penjalaran. "axis" berarti dua arah di sumbu mercon (roket).
+ * - rangeBonus: tambahan jangkauan dari jangkauan mercon.
+ * - maxRange: jangkauan paling jauh setelah tambahan.
+ * - passesCrates: kardus hancur tetapi api jalan terus di belakangnya.
+ * - jumpsInnerWalls: dinding di dalam arena (tiang) dilewati tanpa jadi api; pagar arena
+ *   tetap menghentikan.
+ *
+ * Bentuk baru cukup menambah satu baris di tabel ini (ADR-0021).
+ */
+interface BlastRule {
+  directions: readonly TilePos[] | "axis";
+  rangeBonus: number;
+  maxRange: number;
+  passesCrates: boolean;
+  jumpsInnerWalls: boolean;
+}
+
+const BLAST_RULES: Readonly<Record<BlastType, BlastRule>> = {
+  plus: { directions: STRAIGHT_DIRECTIONS, rangeBonus: 0, maxRange: Infinity, passesCrates: false, jumpsInnerWalls: false },
+  roket: { directions: "axis", rangeBonus: ROKET_RANGE_BONUS, maxRange: MAX_ROKET_RANGE, passesCrates: false, jumpsInnerWalls: false },
+  kincir: { directions: DIAGONAL_DIRECTIONS, rangeBonus: 0, maxRange: Infinity, passesCrates: false, jumpsInnerWalls: true },
+  tembus: { directions: STRAIGHT_DIRECTIONS, rangeBonus: 0, maxRange: Infinity, passesCrates: true, jumpsInnerWalls: false },
+};
+
+/**
+ * Bentuk ledakan mercon yang tidak ikut power-up: cabe rawit pocong dan lemparan
+ * penonton. Sumbunya tidak dipakai oleh bentuk plus.
+ */
+export const PLUS_BLAST: Readonly<{ blastType: BlastType; axis: BlastAxis }> = {
+  blastType: "plus",
+  axis: "horizontal",
+};
+
+/** Sumbu dari arah hadap: kiri dan kanan -> horizontal, atas dan bawah -> vertical. */
+export function axisOf(direction: Direction): BlastAxis {
+  return direction === "left" || direction === "right" ? "horizontal" : "vertical";
+}
+
+/**
+ * Bentuk ledakan yang disalin ke mercon baru milik pemain ini: pocong selalu plus (cabe
+ * rawit), pemain lain memakai blastType-nya, dengan sumbu dari arah hadap terakhir. Pemain
+ * yang diam memakai arah hadap terakhirnya juga.
+ *
+ * Dipanggil dari: tryPlaceBomb, dan Bot untuk mercon khayalannya, supaya keduanya sama.
+ */
+export function blastShapeFor(player: PlayerState): { blastType: BlastType; axis: BlastAxis } {
+  if (player.status === "pocong") {
+    return PLUS_BLAST;
+  }
+  return { blastType: player.blastType, axis: axisOf(player.facing) };
+}
 
 /**
  * Mencoba menaruh mercon untuk satu pemain di petak tempat titik tengahnya berada.
@@ -60,16 +140,18 @@ export function tryPlaceBomb(
     tileY,
     fuseTicks: FUSE_TICKS,
     range: isPocong ? CABE_RAWIT_RANGE : player.bombRange,
+    ...blastShapeFor(player),
     slide: null,
     slideTicks: 0,
   };
 }
 
 /**
- * Petak-petak yang terkena satu ledakan, dihitung dari petak mercon ke empat arah.
+ * Petak-petak yang terkena satu ledakan, dihitung dari petak mercon ke setiap arah
+ * bentuknya.
  * - flameTiles: petak yang menjadi api (termasuk petak mercon itu sendiri).
- * - crateTiles: kardus yang terkena. Kardus menghentikan api dan tidak ikut menjadi api,
- *   supaya power-up yang muncul dari kardus tidak langsung terbakar api yang sama.
+ * - crateTiles: kardus yang terkena. Kardus tidak ikut menjadi api, juga untuk Mercon
+ *   Tembus, supaya power-up yang muncul dari kardus tidak langsung terbakar api yang sama.
  */
 export interface BlastArea {
   flameTiles: TilePos[];
@@ -77,14 +159,19 @@ export interface BlastArea {
 }
 
 /**
- * Menghitung area satu ledakan berbentuk plus.
+ * Menghitung area satu ledakan sesuai bentuknya (BLAST_RULES).
  *
- * Untuk setiap arah, petak diperiksa dari yang terdekat sampai sejauh `range`:
- * 1. dinding keras -> berhenti, petak itu tidak kena
- * 2. kardus        -> kardus kena, berhenti
+ * Untuk setiap arah bentuk itu, petak diperiksa dari yang terdekat sampai sejauh
+ * jangkauannya (range + rangeBonus, paling jauh maxRange):
+ * 1. dinding keras -> berhenti, petak itu tidak kena. Kincir melewati dinding di dalam
+ *    arena (tiang) dan lanjut ke petak berikutnya; pagar arena tetap menghentikannya.
+ * 2. kardus        -> kardus kena, lalu berhenti. Tembus lanjut ke petak berikutnya.
  * 3. lainnya       -> jadi api, lanjut (mercon dan pemain tidak menghentikan api)
  *
- * Contoh jangkauan 2 di tempat terbuka: 1 + 4 x 2 = 9 petak api.
+ * Contoh jangkauan 2 di tempat terbuka:
+ * - plus: 1 + 4 x 2 = 9 petak api.
+ * - roket: jangkauan 4 ke dua arah, 1 + 2 x 4 = 9 petak api dalam satu garis.
+ * - kincir: 1 + 4 x 2 = 9 petak api di dua garis diagonal yang bersilangan.
  *
  * Diekspor supaya bot bisa memperkirakan ledakan dengan aturan yang sama persis
  * (bot/danger.ts), bukan salinan yang bisa berbeda diam-diam.
@@ -94,19 +181,32 @@ export interface BlastArea {
  * "menembus" kardus yang sama.
  */
 export function computeBlastArea(map: GameMap, bomb: BombState): BlastArea {
+  const rule = BLAST_RULES[bomb.blastType];
+  const directions = rule.directions === "axis" ? AXIS_DIRECTIONS[bomb.axis] : rule.directions;
+  const reach = Math.min(bomb.range + rule.rangeBonus, rule.maxRange);
   const flameTiles: TilePos[] = [{ x: bomb.tileX, y: bomb.tileY }];
   const crateTiles: TilePos[] = [];
 
-  for (const direction of BLAST_DIRECTIONS) {
-    for (let step = 1; step <= bomb.range; step++) {
+  for (const direction of directions) {
+    for (let step = 1; step <= reach; step++) {
       const x = bomb.tileX + direction.x * step;
       const y = bomb.tileY + direction.y * step;
+      // Pagar arena selalu dinding, jadi ini hanya jaga-jaga untuk peta yang salah bentuk.
+      if (!isInsideMap(map, x, y)) {
+        break;
+      }
       const tile: TileKind = getTile(map, x, y);
       if (tile === "wall") {
+        if (rule.jumpsInnerWalls && !isMapBorder(map, x, y)) {
+          continue;
+        }
         break;
       }
       if (tile === "crate") {
         crateTiles.push({ x, y });
+        if (rule.passesCrates) {
+          continue;
+        }
         break;
       }
       flameTiles.push({ x, y });

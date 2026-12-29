@@ -1,4 +1,4 @@
-import { computeBlastArea, FUSE_TICKS, tryPlaceBomb } from "../bombs";
+import { blastShapeFor, computeBlastArea, FUSE_TICKS, PLUS_BLAST, tryPlaceBomb } from "../bombs";
 import { hazardPhase, motorcadeDanger, TIDE_MAX_ROWS } from "../hazards";
 import { predictBlastTile } from "../kick";
 import { SPECTATOR_OWNER_ID, THROWN_FUSE_TICKS, THROWN_RANGE } from "../throws";
@@ -271,6 +271,7 @@ export class Bot {
       tileY: throwing.tileY,
       fuseTicks: throwing.landTick - state.tick + THROWN_FUSE_TICKS,
       range: THROWN_RANGE,
+      ...PLUS_BLAST,
       slide: null,
       slideTicks: 0,
     }));
@@ -526,7 +527,7 @@ function atTile(player: PlayerState, index: number, width: number): PlayerState 
   };
 }
 
-/** Mercon khayalan di petak pemain, dengan jangkauan dan sumbu penuh. */
+/** Mercon khayalan di petak pemain, dengan jangkauan, bentuk, dan sumbu yang akan dipakai. */
 function imaginedBomb(player: PlayerState): BombState {
   const tile = tileOf(player);
   return {
@@ -537,6 +538,7 @@ function imaginedBomb(player: PlayerState): BombState {
     tileY: tile.y,
     fuseTicks: FUSE_TICKS,
     range: player.bombRange,
+    ...blastShapeFor(player),
     slide: null,
     slideTicks: 0,
   };

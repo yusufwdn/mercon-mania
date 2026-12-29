@@ -207,6 +207,8 @@ describe("pickThrowTarget", () => {
       tileY: 1,
       fuseTicks: 150,
       range: 2,
+      blastType: "plus" as const,
+      axis: "horizontal" as const,
       slide: null,
       slideTicks: 0,
     }));
