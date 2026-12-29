@@ -298,8 +298,9 @@ function buildPages(settings: RoundSettings): GuidePage[] {
         twistItem(
           "Lemparan penonton",
           settings.spectatorThrows,
-          "Di menit terakhir, penonton melempar mercon ke petak acak, makin lama makin sering. " +
-            "Petak tujuannya ditandai cincin merah selama 1 detik. Mercon lemparan meledak 1,5 detik setelah mendarat.",
+          "Di menit terakhir, penonton melempar mercon ke sekitar pemain yang masih hidup, paling jauh 5 petak, " +
+            "makin lama makin sering. Petak tujuannya ditandai cincin merah selama 1 detik. " +
+            "Mercon lemparan meledak 1,5 detik setelah mendarat.",
         ),
       ],
     },
