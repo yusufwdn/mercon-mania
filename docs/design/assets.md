@@ -166,20 +166,27 @@ minus 5 persen supaya tidak monoton. Mencoba file tanpa menaruhnya di folder: bu
 `sound-lab.html`, bagian "Ganti dengan file".
 
 Prompt ditulis dalam bahasa Inggris karena generator efek suara umumnya lebih patuh.
-Durasi adalah panjang file yang disarankan.
+Durasi adalah panjang file yang disarankan. Prompt yang efektif pendek dan menyebut
+bunyinya langsung (benda, tekstur, ruang), satu bunyi per prompt; kata yang sifatnya
+visual seperti "cartoon" tidak membantu.
+
+Status: sepuluh suara inti sudah punya file (`bombPlaced`, `explosion`, `crateBreak`,
+`bombKicked`, `playerBurned`, `powerUpCollected`, `throwIncoming`, `roundEnded`,
+`pocongRose`, `cabePlaced`). Prompt di tabel untuk suara itu adalah prompt yang dipakai. Sisanya masih
+sintesis.
 
 | Nama file | Kejadian | Durasi | Prompt |
 |---|---|---|---|
-| `bombPlaced` | Taruh mercon | 0,8 dtk | small firecracker placed on concrete ground, short thud, then a fuse starts sizzling |
-| `cabePlaced` | Pocong menaruh cabe rawit | 0,6 dtk | tiny comic pop, small object dropped, short fuse fizz, playful |
-| `bombKicked` | Mercon ditendang | 0,4 dtk | quick kick with a rubber sandal, small object sliding on concrete |
-| `throwIncoming` | Penonton melempar mercon | 1,0 dtk | small object whistling through the air, rising then falling pitch, cartoon |
-| `explosion` | Ledakan | 1,2 dtk | loud Indonesian firecracker explosion outdoors at night, sharp crack with short boom and debris |
-| `crateBreak` | Kardus hancur | 0,6 dtk | cardboard box bursting and tearing, paper debris |
-| `playerBurned` | Pemain gosong | 0,8 dtk | cartoon character scorched by fire, quick whoosh and a comic falling groan |
-| `pocongRose` | Pocong bangkit | 1,2 dtk | spooky but cute ghost rising, soft airy whoosh with a wobbly low tone |
-| `powerUpCollected` | Ambil power-up | 0,5 dtk | bright arcade pickup chime, three rising notes |
-| `roundEnded` | Ronde selesai | 1,5 dtk | two hits on a large Indonesian bedug drum, deep and warm |
+| `bombPlaced` | Taruh mercon | 0,8 dtk | Small firecracker placed on concrete ground, short soft thud, then a fuse starts sizzling |
+| `cabePlaced` | Pocong menaruh cabe rawit | 0,6 dtk | Tiny comic pop, small object dropped, short playful fuse fizz |
+| `bombKicked` | Mercon ditendang | 0,5 dtk | Quick kick with a rubber sandal, small object sliding on concrete |
+| `throwIncoming` | Penonton melempar mercon | 1,0 dtk | Small object whistling through the air, rising then falling pitch |
+| `explosion` | Ledakan | 1,2 dtk | Loud firecracker explosion outdoors at night, sharp crack with a short boom and debris |
+| `crateBreak` | Kardus hancur | 0,6 dtk | Cardboard box bursting and tearing, crisp paper debris |
+| `playerBurned` | Pemain gosong | 0,8 dtk | Comic character scorched by fire, quick fiery whoosh and a short goofy falling groan |
+| `pocongRose` | Pocong bangkit | 1,2 dtk | Cute spooky ghost rising, soft airy whoosh with a wobbly low tone |
+| `powerUpCollected` | Ambil power-up | 0,5 dtk | Bright arcade pickup chime, three quick rising notes |
+| `roundEnded` | Ronde selesai | 1,5 dtk | Large traditional mosque drum struck twice slowly with a padded mallet, deep resonant low boom, warm wooden body, close-mic |
 | `bombFizzled` | Mercon melempem di air | 0,8 dtk | firecracker fuse extinguished in water, hiss and small splash |
 | `motorHorn` | Peringatan rombongan motor | 1,0 dtk | small motorbike horn beeping twice, a group of bikes approaching |
 | `motorcadePass` | Rombongan motor lewat | 3,0 dtk | group of small motorbikes passing by fast from left to right, revving, festive night |
