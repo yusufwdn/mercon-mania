@@ -17,11 +17,32 @@ export interface SoundTarget {
   noise: AudioBuffer;
 }
 
-/** Kunci localStorage untuk pilihan mute, supaya tidak perlu diulang setiap buka game. */
-const MUTED_STORAGE_KEY = "mercon-mania:muted";
+/** Tujuan untuk musik latar: context untuk membuat node, dan node volume musik. */
+export interface MusicTarget {
+  context: AudioContext;
+  output: AudioNode;
+}
+
+/**
+ * Arah suara yang bergeser selama berbunyi, misalnya rombongan motor yang lewat dari kiri
+ * ke kanan: dari pan awal ke `to` dalam `seconds` detik.
+ */
+export interface PanSweep {
+  to: number;
+  seconds: number;
+}
 
 /** Volume utama. Di bawah 1 supaya ada ruang sebelum compressor bekerja. */
 const MASTER_VOLUME = 0.8;
+
+/**
+ * Volume musik dibanding efek suara. Musik hanya latar: ledakan dan peringatan bahaya
+ * harus tetap terdengar paling jelas.
+ */
+const MUSIC_VOLUME = 0.35;
+
+/** Konstanta waktu saat volume dinyalakan atau dimatikan (sekitar 30 ms), supaya tidak terdengar "klik". */
+const SWITCH_TIME_CONSTANT = 0.01;
 
 /** Panjang buffer noise putih yang dipakai ulang semua suara berbasis noise. */
 const NOISE_BUFFER_SECONDS = 2;
@@ -30,28 +51,39 @@ const NOISE_BUFFER_SECONDS = 2;
 const HRTF_SPREAD = 3;
 
 /**
- * Pemilik satu AudioContext untuk seluruh aplikasi, beserta volume utama dan mute.
+ * Pemilik satu AudioContext untuk seluruh aplikasi, beserta volume dan saklar efek suara
+ * dan musik.
  *
  * Dibuat sekali (dari main.ts atau soundLab.ts). Browser hanya mengizinkan suara setelah
  * ada interaksi pengguna, jadi AudioContext baru dibuat di unlock(), yang dipanggil dari
  * listener tombol atau klik pertama. Sebelum itu openVoice() mengembalikan null dan
  * suara dilewati diam-diam: tidak ada error, game tetap jalan.
  *
- * Rantai node: suara -> panner -> masterGain -> compressor -> speaker.
+ * Rantai node:
+ *   efek suara -> panner -> effectsGain -+
+ *                                        +-> masterGain -> compressor -> speaker
+ *   musik --------------->  musicGain ---+
  * Compressor menahan puncak saat banyak suara keras bertumpuk (ledakan berantai), supaya
- * tidak pecah.
+ * tidak pecah. Efek dan musik punya gain sendiri supaya bisa dimatikan terpisah.
+ *
+ * Kelas ini tidak menyimpan pilihan nyala/mati: itu urusan AudioDirector lewat
+ * audioPreferences.ts. Sound lab memakai kelas ini tanpa menyimpan apa-apa.
  */
 export class AudioEngine {
   /** Dipakai openVoice(). Bisa diubah kapan saja, berlaku untuk suara berikutnya. */
   spatialMode: SpatialMode = "stereo";
 
   private context: AudioContext | null = null;
-  private masterGain: GainNode | null = null;
+  private effectsGain: GainNode | null = null;
+  private musicGain: GainNode | null = null;
   private noise: AudioBuffer | null = null;
-  private muted: boolean;
+  private effects: boolean;
+  private music: boolean;
 
-  constructor() {
-    this.muted = readMutedPreference();
+  /** Input: keadaan awal efek suara dan musik (dari pengaturan suara pemain). */
+  constructor(effectsOn = true, musicOn = true) {
+    this.effects = effectsOn;
+    this.music = musicOn;
   }
 
   /** true kalau audio sudah dibuka dan siap berbunyi. */
@@ -59,8 +91,17 @@ export class AudioEngine {
     return this.context !== null && this.context.state === "running";
   }
 
-  get isMuted(): boolean {
-    return this.muted;
+  get effectsOn(): boolean {
+    return this.effects;
+  }
+
+  get musicOn(): boolean {
+    return this.music;
+  }
+
+  /** AudioContext, atau null kalau audio belum dibuka. Dipakai MusicPlayer untuk menjadwalkan fade. */
+  get audioContext(): AudioContext | null {
+    return this.context;
   }
 
   /**
@@ -79,30 +120,29 @@ export class AudioEngine {
     }
   }
 
-  /**
-   * Membalik mute, menyimpannya ke localStorage, dan mengembalikan keadaan baru.
-   * Dipanggil dari tombol M.
-   */
-  toggleMute(): boolean {
-    this.muted = !this.muted;
-    writeMutedPreference(this.muted);
-    if (this.context !== null && this.masterGain !== null) {
-      // Diturunkan dalam 30 ms, bukan langsung 0, supaya tidak terdengar "klik".
-      this.masterGain.gain.setTargetAtTime(this.currentVolume(), this.context.currentTime, 0.01);
-    }
-    return this.muted;
+  /** Menyalakan atau mematikan efek suara. Dipanggil AudioDirector (tombol M) dan sound lab. */
+  setEffectsOn(on: boolean): void {
+    this.effects = on;
+    this.rampGain(this.effectsGain, on ? 1 : 0);
+  }
+
+  /** Menyalakan atau mematikan musik. Dipanggil AudioDirector (tombol N). */
+  setMusicOn(on: boolean): void {
+    this.music = on;
+    this.rampGain(this.musicGain, on ? MUSIC_VOLUME : 0);
   }
 
   /**
-   * Menyiapkan tujuan untuk satu suara dengan arah `pan` (-1 kiri, 0 tengah, 1 kanan).
+   * Menyiapkan tujuan untuk satu suara dengan arah `pan` (-1 kiri, 0 tengah, 1 kanan),
+   * dan kalau `sweep` diisi, arah itu bergeser ke `sweep.to` selama `sweep.seconds`.
    * Dipanggil SoundBank setiap kali satu suara dimainkan.
-   * Mengembalikan null kalau audio belum dibuka atau sedang mute, artinya suara dilewati.
+   * Mengembalikan null kalau audio belum dibuka atau efek suara dimatikan, artinya suara dilewati.
    */
-  openVoice(pan: number): SoundTarget | null {
+  openVoice(pan: number, sweep?: PanSweep): SoundTarget | null {
     const context = this.context;
-    const masterGain = this.masterGain;
+    const effectsGain = this.effectsGain;
     const noise = this.noise;
-    if (context === null || masterGain === null || noise === null || this.muted) {
+    if (context === null || effectsGain === null || noise === null || !this.effects) {
       return null;
     }
     // Sengaja tidak menunggu state "running": AudioContext yang baru dibuat di dalam klik
@@ -111,9 +151,20 @@ export class AudioEngine {
     if (context.state === "closed") {
       return null;
     }
-    const output = this.createPanner(context, clampPan(pan));
-    output.connect(masterGain);
+    const output = this.createPanner(context, clampPan(pan), sweep);
+    output.connect(effectsGain);
     return { context, output, noise };
+  }
+
+  /**
+   * Tujuan untuk musik latar, atau null kalau audio belum dibuka. Dipanggil MusicPlayer.
+   * Tetap mengembalikan tujuan walau musik dimatikan: musicGain yang membuatnya senyap.
+   */
+  openMusic(): MusicTarget | null {
+    if (this.context === null || this.musicGain === null || this.context.state === "closed") {
+      return null;
+    }
+    return { context: this.context, output: this.musicGain };
   }
 
   /**
@@ -136,23 +187,42 @@ export class AudioEngine {
     compressor.connect(context.destination);
 
     const masterGain = context.createGain();
-    masterGain.gain.value = this.muted ? 0 : MASTER_VOLUME;
+    masterGain.gain.value = MASTER_VOLUME;
     masterGain.connect(compressor);
 
+    const effectsGain = context.createGain();
+    effectsGain.gain.value = this.effects ? 1 : 0;
+    effectsGain.connect(masterGain);
+
+    const musicGain = context.createGain();
+    musicGain.gain.value = this.music ? MUSIC_VOLUME : 0;
+    musicGain.connect(masterGain);
+
     this.context = context;
-    this.masterGain = masterGain;
+    this.effectsGain = effectsGain;
+    this.musicGain = musicGain;
     this.noise = createNoiseBuffer(context, NOISE_BUFFER_SECONDS);
   }
 
-  private currentVolume(): number {
-    return this.muted ? 0 : MASTER_VOLUME;
+  /** Mengubah volume `gain` ke `value` dalam sekitar 30 ms. Tidak melakukan apa-apa sebelum audio dibuka. */
+  private rampGain(gain: GainNode | null, value: number): void {
+    if (this.context !== null && gain !== null) {
+      gain.gain.setTargetAtTime(value, this.context.currentTime, SWITCH_TIME_CONSTANT);
+    }
   }
 
-  /** Node pemberi arah sesuai spatialMode. Satu node per suara, dibuang browser setelah selesai. */
-  private createPanner(context: AudioContext, pan: number): AudioNode {
+  /**
+   * Node pemberi arah sesuai spatialMode. Satu node per suara, dibuang browser setelah selesai.
+   * `sweep` menggeser arahnya secara linear; di mode mono tidak berpengaruh.
+   */
+  private createPanner(context: AudioContext, pan: number, sweep?: PanSweep): AudioNode {
+    const now = context.currentTime;
     if (this.spatialMode === "stereo") {
       const panner = context.createStereoPanner();
-      panner.pan.value = pan;
+      panner.pan.setValueAtTime(pan, now);
+      if (sweep !== undefined) {
+        panner.pan.linearRampToValueAtTime(clampPan(sweep.to), now + sweep.seconds);
+      }
       return panner;
     }
     if (this.spatialMode === "hrtf") {
@@ -160,7 +230,10 @@ export class AudioEngine {
       panner.panningModel = "HRTF";
       // Pendengar ada di titik (0, 0, 0) menghadap -z. Sumber ditaruh di depannya,
       // digeser ke kiri atau kanan sejauh pan.
-      panner.positionX.value = pan * HRTF_SPREAD;
+      panner.positionX.setValueAtTime(pan * HRTF_SPREAD, now);
+      if (sweep !== undefined) {
+        panner.positionX.linearRampToValueAtTime(clampPan(sweep.to) * HRTF_SPREAD, now + sweep.seconds);
+      }
       panner.positionY.value = 0;
       panner.positionZ.value = -1;
       return panner;
@@ -185,21 +258,4 @@ function createNoiseBuffer(context: AudioContext, seconds: number): AudioBuffer 
 
 function clampPan(pan: number): number {
   return Math.max(-1, Math.min(1, pan));
-}
-
-/** Membaca pilihan mute. localStorage bisa diblokir browser, jadi gagal dianggap tidak mute. */
-function readMutedPreference(): boolean {
-  try {
-    return window.localStorage.getItem(MUTED_STORAGE_KEY) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function writeMutedPreference(muted: boolean): void {
-  try {
-    window.localStorage.setItem(MUTED_STORAGE_KEY, muted ? "1" : "0");
-  } catch (error: unknown) {
-    console.warn("Mute preference could not be saved", error);
-  }
 }

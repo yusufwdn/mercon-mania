@@ -421,8 +421,9 @@ Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?b
   lukisan kampung di sekeliling arena, partikel (api, asap, percikan), ikon power-up,
   dan UI. Detail spesifikasi dan daftar lengkap ada di `docs/design/assets.md`.
 - Audio: bedug, suara mercon, suasana kampung malam (jangkrik, dengung keramaian),
-  musik latar ceria. Suara mulai sebagai sintesis dan bisa diganti file satu per satu
-  (`docs/design/assets.md` Bagian 9). Tidak memakai rekaman takbir sebagai efek suara.
+  musik latar ceria (dua lagu, dipilih di layar Pengaturan, ADR-0020). Suara mulai sebagai
+  sintesis dan bisa diganti file satu per satu (`docs/design/assets.md` Bagian 9). Tidak
+  memakai rekaman takbir sebagai efek suara.
 
 ## 12. Roadmap versi
 

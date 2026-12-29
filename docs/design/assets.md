@@ -176,6 +176,10 @@ sehingga misalnya lampu padam terdengar mirip ledakan. Menulis "no boom, no bass
 menyebut nada tinggi di prompt cukup untuk memisahkannya. Kalau hasil masih condong ke
 gaya yang sama, naikkan setelan kepatuhan prompt di generator (dari 0,3 ke sekitar 0,6).
 
+Suara yang mengikuti gerakan di arena dibuat sepanjang gerakannya: rombongan motor
+melintas dalam 1,9 detik, jadi filenya 2 detik dan kencang sejak awal. Arah kiri-kanannya
+digeser oleh kode (`soundCues.ts`), bukan oleh file.
+
 Status: semua suara di tabel sudah punya file. Prompt dan durasi di tabel adalah yang
 dipakai untuk file tersebut. Sintesis tetap ada di kode sebagai cadangan kalau file
 dihapus atau gagal dimuat.
@@ -194,7 +198,7 @@ dihapus atau gagal dimuat.
 | `roundEnded` | Ronde selesai | 1,5 dtk | Large traditional mosque drum struck twice slowly with a padded mallet, deep resonant low boom, warm wooden body, close-mic |
 | `bombFizzled` | Mercon melempem di air | 0,8 dtk | Firecracker fuse extinguished in water, sharp hiss and a small splash |
 | `motorHorn` | Peringatan rombongan motor | 1,0 dtk | Small motorbike horn beeping twice, short and nasal |
-| `motorcadePass` | Rombongan motor lewat | 3,0 dtk | Group of small motorbikes passing by fast from left to right, revving engines |
+| `motorcadePass` | Rombongan motor lewat | 2,0 dtk | Group of small motorbikes speeding past very close, loud revving engines right from the start, then quickly fading away |
 | `lightsFlicker` | Peringatan mati lampu | 1,0 dtk | Fluorescent tube light flickering, rapid thin electrical ticking and bright buzzing, high frequency, no bass, no impact |
 | `powerDown` | Lampu padam | 1,0 dtk | Small light switch click, then a thin high-pitched electrical whine winding down to silence, no boom, no bass, no impact |
 | `powerOn` | Lampu menyala lagi | 0,8 dtk | Breaker switched on, electrical hum rising back to life |
@@ -208,7 +212,28 @@ dihapus atau gagal dimuat.
 | `distantBedug` | Suasana: bedug jauh | 2,0 dtk | Single mosque drum hit far away, long echo, quiet |
 | `distantFirecrackers` | Suasana: mercon tetangga | 2,0 dtk | String of small firecrackers popping far away in a neighborhood, muffled |
 
-Musik latar ronde dan musik menu belum ada, dikerjakan di tahap seni.
+### Musik latar
+
+Dua lagu instrumental yang diputar berulang selama ronde (ADR-0020). Nama file mengikuti
+`MUSIC_TRACKS` di `apps/web/src/audio/musicTracks.ts`, ditaruh di
+`apps/web/src/assets/music/`. Menu tidak memakai musik, cukup suasana malam.
+
+| Nama file | Nama di Pengaturan | Durasi | Prompt |
+|---|---|---|---|
+| `pawaiTakbiran` | Pawai Takbiran | 180 dtk | Instrumental background music for a playful party video game, festive Indonesian night street parade, steady 110 BPM throughout, kendang drum groove, light bedug drum accents only on downbeats, bright angklung bamboo melody, wooden kentongan accents, cheerful and bouncy. Structure over three minutes: start directly in the main groove with no intro; then a variation where the angklung plays a new melody; then a lighter breakdown with only kendang and kentongan; then a fuller, more energetic section with angklung and extra percussion; then return to the main groove so the end flows seamlessly back into the beginning. No fade out, no ending. No vocals. |
+| `koploJenaka` | Koplo Jenaka | 60 dtk | Instrumental background music for a playful party video game, Indonesian dangdut koplo style, 130 BPM, energetic kendang koplo rhythm, bamboo suling flute melody, groovy bass, comedic and upbeat. Seamless game loop: starts directly in the groove with no intro, constant energy throughout, no build-up, no ending, no fade out. No vocals. |
+
+Catatan membuat lagu:
+- Coba arah musiknya dulu dengan potongan 10 detik sebelum membuat lagu penuh; ongkos
+  generator musik dihitung per detik.
+- Lagu untuk loop harus diminta tanpa intro, tanpa penutup, dan tanpa fade out, lalu
+  sambungan akhir ke awal didengarkan dulu sebelum file masuk repo.
+- Panjang lagu sebaiknya sama dengan ronde terpendek (3 menit) dan punya beberapa bagian
+  dengan energi berbeda. Lagu 60 detik dengan energi rata cepat terasa monoton karena
+  diulang beberapa kali dalam satu ronde.
+- Bedug cukup sebagai aksen. Bagian bas milik ledakan; melodi ditaruh di alat bernada
+  tinggi (angklung, suling) supaya tidak tertutup efek suara.
+- Musik diputar sekitar 0,35 dari volume efek suara, jadi dengarkan dengan volume pelan.
 
 Tidak memakai rekaman takbir sebagai efek suara.
 

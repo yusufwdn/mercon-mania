@@ -39,7 +39,8 @@ export class Hud {
   private readonly bar: HTMLElement;
   /** Bagian bantuan yang berubah per ronde (tombol, bot, seed), tanpa keterangan suara. */
   private helpText = "";
-  private muted = false;
+  private effectsOn = true;
+  private musicOn = true;
 
   /** Input: elemen bar HUD, elemen teks bantuan di bawah, dan elemen panel list pemain. */
   constructor(bar: HTMLElement, help: HTMLElement, list: HTMLElement) {
@@ -148,14 +149,16 @@ export class Hud {
     }
   }
 
-  /** Mencatat keadaan mute dan menampilkannya di teks bantuan. Dipanggil dari AudioDirector. */
-  setMuted(muted: boolean): void {
-    this.muted = muted;
+  /** Mencatat keadaan efek suara dan musik lalu menampilkannya di teks bantuan. Dipanggil dari AudioDirector. */
+  setAudioState(effectsOn: boolean, musicOn: boolean): void {
+    this.effectsOn = effectsOn;
+    this.musicOn = musicOn;
     this.renderHelp();
   }
 
+  /** Contoh: "WASD + Spasi  |  M = efek  |  N = musik (mati)". */
   private renderHelp(): void {
-    const sound = this.muted ? "M = suara (mati)" : "M = suara";
+    const sound = `${audioKeyHint("M = efek", this.effectsOn)}  |  ${audioKeyHint("N = musik", this.musicOn)}`;
     this.help.textContent = this.helpText === "" ? sound : `${this.helpText}  |  ${sound}`;
   }
 
@@ -215,4 +218,9 @@ function setText(element: HTMLElement, text: string): void {
   if (element.textContent !== text) {
     element.textContent = text;
   }
+}
+
+/** Petunjuk satu tombol suara, diberi "(mati)" kalau saklarnya mati. */
+function audioKeyHint(text: string, on: boolean): string {
+  return on ? text : `${text} (mati)`;
 }

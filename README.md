@@ -78,9 +78,11 @@ Saat main online, kedua set tombol itu bisa dipakai.
 | S | Atur ronde |
 | H | Cara main |
 | C | Ganti baju |
+| P | Pengaturan (efek suara, musik, pilihan lagu) |
 | V | Ganti kamera: miring atau dari atas |
 | R | Ulang ronde dengan peta baru (lokal) |
-| M | Suara nyala/mati |
+| M | Efek suara nyala/mati |
+| N | Musik nyala/mati |
 | Esc | Kembali ke menu |
 
 **Main online:** buka Main online, pilih Bikin room, lalu bagikan kode 6 karakter atau

@@ -1,12 +1,16 @@
+import type { AudioPreferences } from "../audio/audioPreferences";
+import { createAudioToggleButton, setAudioToggleState } from "./audioIcons";
+
 /** Aksi dari tombol ronde, dikerjakan main.ts di frame berikutnya. */
-export type RoundAction = "menu" | "camera" | "newMap" | "mute";
+export type RoundAction = "menu" | "camera" | "newMap" | "effects" | "music";
 
 /** Batas waktu ketukan kedua tombol Menu, sama dengan Esc dua kali di lobby online. */
 const MENU_CONFIRM_MS = 2000;
 
 /**
  * Tombol kecil di kiri atas selama ronde untuk pemain layar sentuh: pengganti tombol
- * keyboard Esc (Menu), V (Kamera), R (Peta baru), dan M (Suara).
+ * keyboard Esc (Menu), V (Kamera), R (Peta baru), M (efek suara), dan N (musik). Dua yang
+ * terakhir berupa ikon, sama seperti AudioToggles yang disembunyikan selama ronde sentuh.
  *
  * Dibuat sekali dari main.ts. Seperti layar lain, kelas ini hanya mencatat aksi
  * (takeAction) dan main.ts yang mengerjakannya, supaya urutan listener tidak berpengaruh.
@@ -23,7 +27,8 @@ export class RoundButtons {
   private readonly root: HTMLElement;
   private readonly menuButton: HTMLButtonElement;
   private readonly newMapButton: HTMLButtonElement;
-  private readonly muteButton: HTMLButtonElement;
+  private readonly effectsButton: HTMLButtonElement;
+  private readonly musicButton: HTMLButtonElement;
   private action: RoundAction | null = null;
   /** Batas waktu ketukan kedua Menu (waktu performance.now()), 0 kalau belum diketuk. */
   private menuConfirmUntilMs = 0;
@@ -36,9 +41,10 @@ export class RoundButtons {
     this.root.hidden = true;
     this.menuButton = this.createButton("Menu", () => this.handleMenuTap());
     this.newMapButton = this.createButton("Peta baru", () => this.request("newMap"));
-    this.muteButton = this.createButton("Suara", () => this.request("mute"));
+    this.effectsButton = createAudioToggleButton("effects", () => this.request("effects"));
+    this.musicButton = createAudioToggleButton("music", () => this.request("music"));
     const cameraButton = this.createButton("Kamera", () => this.request("camera"));
-    this.root.append(this.menuButton, cameraButton, this.newMapButton, this.muteButton);
+    this.root.append(this.menuButton, cameraButton, this.newMapButton, this.effectsButton, this.musicButton);
     parent.append(this.root);
   }
 
@@ -65,9 +71,10 @@ export class RoundButtons {
     this.resetMenuConfirm();
   }
 
-  /** Menyamakan label tombol Suara dengan keadaan mute. Dipanggil dari callback AudioDirector. */
-  setMuted(muted: boolean): void {
-    this.muteButton.textContent = muted ? "Suara: mati" : "Suara";
+  /** Menyamakan ikon efek suara dan musik dengan pengaturan suara. Dipanggil dari callback AudioDirector. */
+  setAudioPreferences(preferences: AudioPreferences): void {
+    setAudioToggleState(this.effectsButton, "effects", preferences.effectsOn);
+    setAudioToggleState(this.musicButton, "music", preferences.musicOn);
   }
 
   /** Aksi sejak panggilan terakhir, lalu dikosongkan. null kalau tidak ada. */
