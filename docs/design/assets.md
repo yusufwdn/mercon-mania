@@ -170,9 +170,9 @@ Durasi adalah panjang file yang disarankan. Prompt yang efektif pendek dan menye
 bunyinya langsung (benda, tekstur, ruang), satu bunyi per prompt; kata yang sifatnya
 visual seperti "cartoon" tidak membantu.
 
-Status: sembilan suara inti sudah punya file (`bombPlaced`, `explosion`, `crateBreak`,
-`bombKicked`, `playerBurned`, `powerUpCollected`, `throwIncoming`, `pocongRose`,
-`cabePlaced`). Prompt di tabel untuk suara itu adalah prompt yang dipakai. Sisanya masih
+Status: sepuluh suara inti sudah punya file (`bombPlaced`, `explosion`, `crateBreak`,
+`bombKicked`, `playerBurned`, `powerUpCollected`, `throwIncoming`, `roundEnded`,
+`pocongRose`, `cabePlaced`). Prompt di tabel untuk suara itu adalah prompt yang dipakai. Sisanya masih
 sintesis.
 
 | Nama file | Kejadian | Durasi | Prompt |
@@ -186,7 +186,7 @@ sintesis.
 | `playerBurned` | Pemain gosong | 0,8 dtk | Comic character scorched by fire, quick fiery whoosh and a short goofy falling groan |
 | `pocongRose` | Pocong bangkit | 1,2 dtk | Cute spooky ghost rising, soft airy whoosh with a wobbly low tone |
 | `powerUpCollected` | Ambil power-up | 0,5 dtk | Bright arcade pickup chime, three quick rising notes |
-| `roundEnded` | Ronde selesai | 1,5 dtk | two hits on a large Indonesian bedug drum, deep and warm |
+| `roundEnded` | Ronde selesai | 1,5 dtk | Large traditional mosque drum struck twice slowly with a padded mallet, deep resonant low boom, warm wooden body, close-mic |
 | `bombFizzled` | Mercon melempem di air | 0,8 dtk | firecracker fuse extinguished in water, hiss and small splash |
 | `motorHorn` | Peringatan rombongan motor | 1,0 dtk | small motorbike horn beeping twice, a group of bikes approaching |
 | `motorcadePass` | Rombongan motor lewat | 3,0 dtk | group of small motorbikes passing by fast from left to right, revving, festive night |
