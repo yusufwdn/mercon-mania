@@ -211,12 +211,12 @@ body.touch-mode .touch-only:not([hidden]) {
   }
 
   .customize-label {
-    width: 110px;
+    width: 104px;
     font-size: 13px;
   }
 
   .customize-value {
-    min-width: 120px;
+    min-width: 104px;
     font-size: 14px;
   }
 
@@ -232,20 +232,38 @@ body.touch-mode .touch-only:not([hidden]) {
     margin-bottom: 8px;
   }
 
-  /* Layar hasil */
+  /* Layar hasil: panel lebih rapat. Di mode sentuh panel turun di bawah tombol ronde. */
+  #result {
+    padding: 8px;
+  }
+
+  body.touch-mode #result {
+    padding-top: 74px;
+  }
+
+  .result-card {
+    padding: 12px 18px 10px;
+  }
+
   #result h1 {
-    margin-bottom: 6px;
-    font-size: 32px;
+    margin-bottom: 2px;
+    font-size: 26px;
   }
 
   #result p {
     font-size: 14px;
   }
 
+  #result .result-subtitle,
+  #result .result-hint {
+    font-size: 12px;
+  }
+
   .result-standings {
-    gap: 3px;
-    margin: 6px 0 10px;
-    padding: 8px 14px;
+    gap: 2px;
+    margin: 8px 0;
+    padding: 6px 12px;
+    font-size: 13px;
   }
 }
 

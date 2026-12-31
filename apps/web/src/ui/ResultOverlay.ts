@@ -6,9 +6,13 @@ import type { PlayerNamer } from "./labels";
 const CONTINUE_KEYS = new Set(["Space", "Enter"]);
 
 /**
- * Layar hasil ronde: lapisan HTML di atas canvas berisi siapa yang menang, papan skor
- * (bulatan terisi = ronde yang dimenangkan), dan petunjuk lanjut. Kalau ronde ini
- * menentukan juara, judulnya jadi "P1 juara!" dan hasil rondenya pindah ke baris kedua.
+ * Layar hasil ronde: lapisan HTML di atas canvas berisi satu panel dengan siapa yang
+ * menang, papan skor (bulatan terisi = ronde yang dimenangkan), dan petunjuk lanjut.
+ *
+ * Judul sengaja pendek ("Waktu habis!", "P2 (bot) menang!") dan rinciannya di baris
+ * kedua ("Seri: P2 (bot), P3 (bot), P4 (bot)."). Judul memakai huruf besar, jadi kalimat
+ * panjang di judul melebar sampai pinggir layar. Kalau ronde ini menentukan juara,
+ * judulnya jadi "P1 juara!" dan hasil rondenya pindah ke baris kedua.
  *
  * Dibuat sekali dari main.ts. Kelas ini hanya mencatat bahwa pemain minta lanjut
  * (continueRequested); main.ts yang memutuskan kapan ronde baru dibuat, yaitu di awal
@@ -18,6 +22,7 @@ const CONTINUE_KEYS = new Set(["Space", "Enter"]);
 export class ResultOverlay {
   private readonly root: HTMLElement;
   private readonly title: HTMLElement;
+  private readonly detail: HTMLElement;
   private readonly subtitle: HTMLElement;
   private readonly standings: HTMLElement;
   private readonly hint: HTMLElement;
@@ -28,13 +33,19 @@ export class ResultOverlay {
     this.root = document.createElement("div");
     this.root.id = "result";
     this.root.hidden = true;
+    const card = document.createElement("div");
+    card.className = "result-card";
     this.title = document.createElement("h1");
+    this.detail = document.createElement("p");
+    this.detail.className = "result-detail";
     this.subtitle = document.createElement("p");
     this.subtitle.className = "result-subtitle";
     this.standings = document.createElement("div");
     this.standings.className = "result-standings";
     this.hint = document.createElement("p");
-    this.root.append(this.title, this.subtitle, this.standings, this.hint);
+    this.hint.className = "result-hint";
+    card.append(this.title, this.detail, this.subtitle, this.standings, this.hint);
+    this.root.append(card);
     parent.append(this.root);
 
     window.addEventListener("keydown", (event) => {
@@ -61,12 +72,15 @@ export class ResultOverlay {
     const champion = seriesChampion(series);
     const tally = envelopeTally(result, nameOf);
     if (champion === null) {
-      this.setTitle(round.text, round.color);
-      this.subtitle.textContent = tally;
+      this.setTitle(round.title, round.color);
+      this.detail.textContent = round.detail;
     } else {
       this.setTitle(`${nameOf(champion)} juara!`, playerColor(champion));
-      this.subtitle.textContent = tally === "" ? round.text : `${round.text}  ${tally}`;
+      this.detail.textContent = round.detail === "" ? round.title : `${round.title} ${round.detail}`;
     }
+    this.subtitle.textContent = tally;
+    this.detail.hidden = this.detail.textContent === "";
+    this.subtitle.hidden = tally === "";
     this.hint.textContent = hint;
     this.renderStandings(series, nameOf, champion);
     this.root.hidden = false;
@@ -127,23 +141,34 @@ export class ResultOverlay {
   }
 }
 
-/** Kalimat dan warna judul untuk setiap jenis hasil. */
-function describeResult(result: RoundResult, nameOf: PlayerNamer): { text: string; color: string } {
+/**
+ * Judul pendek, baris rincian (boleh kosong), dan warna judul untuk satu hasil ronde.
+ * Dibuat describeResult dan dibaca show().
+ */
+interface ResultText {
+  title: string;
+  detail: string;
+  color: string;
+}
+
+/**
+ * Teks hasil untuk setiap jenis hasil. Contoh waktu habis dengan tiga yang selamat:
+ * { title: "Waktu habis!", detail: "Seri: P2 (bot), P3 (bot), P4 (bot)." }.
+ */
+function describeResult(result: RoundResult, nameOf: PlayerNamer): ResultText {
   switch (result.reason) {
     case "lastStanding":
       return {
-        text: `${nameOf(result.winnerId)} menang!`,
+        title: `${nameOf(result.winnerId)} menang!`,
+        detail: "",
         color: playerColor(result.winnerId),
       };
     case "allBurned":
-      return { text: "Seri! Semua gosong.", color: "#ffd166" };
+      return { title: "Seri!", detail: "Semua gosong.", color: "#ffd166" };
     case "timeUp": {
       const names = result.survivorIds.map((id) => nameOf(id)).join(", ");
-      const text =
-        result.survivorIds.length === 1
-          ? `Waktu habis! ${names} bertahan sampai akhir.`
-          : `Waktu habis! Seri: ${names}.`;
-      return { text, color: "#ffd166" };
+      const detail = result.survivorIds.length === 1 ? `${names} bertahan sampai akhir.` : `Seri: ${names}.`;
+      return { title: "Waktu habis!", detail, color: "#ffd166" };
     }
     case "mostEnvelopes":
       return describeEnvelopeResult(result.leaderIds, result.envelopes, nameOf);
@@ -151,24 +176,24 @@ function describeResult(result: RoundResult, nameOf: PlayerNamer): { text: strin
 }
 
 /**
- * Judul hasil mode THR. Contoh: pemimpin [2] dengan 14 amplop -> "P3 (bot) menang! 14
- * amplop"; pemimpin [0, 2] dengan 9 -> "Seri! P1, P3 (bot) sama-sama 9 amplop".
+ * Teks hasil mode THR. Contoh: pemimpin [2] dengan 14 amplop -> "P3 (bot) menang!" dan
+ * "14 amplop"; pemimpin [0, 2] dengan 9 -> "Seri!" dan "P1, P3 (bot) sama-sama 9 amplop."
  */
 function describeEnvelopeResult(
   leaderIds: readonly number[],
   envelopes: readonly number[],
   nameOf: PlayerNamer,
-): { text: string; color: string } {
+): ResultText {
   const best = Math.max(0, ...envelopes);
   const winner = leaderIds.length === 1 ? leaderIds[0] : undefined;
   if (winner !== undefined) {
-    return { text: `${nameOf(winner)} menang! ${best} amplop`, color: playerColor(winner) };
+    return { title: `${nameOf(winner)} menang!`, detail: `${best} amplop`, color: playerColor(winner) };
   }
   if (best === 0) {
-    return { text: "Seri! Tidak ada yang dapat amplop.", color: "#ffd166" };
+    return { title: "Seri!", detail: "Tidak ada yang dapat amplop.", color: "#ffd166" };
   }
   const names = leaderIds.map((id) => nameOf(id)).join(", ");
-  return { text: `Seri! ${names} sama-sama ${best} amplop.`, color: "#ffd166" };
+  return { title: "Seri!", detail: `${names} sama-sama ${best} amplop.`, color: "#ffd166" };
 }
 
 /**

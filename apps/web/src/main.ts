@@ -216,8 +216,11 @@ function toggleCamera(): void {
  * - joystick dan tombol DOR hanya selama ronde yang bisa dimainkan, dan disembunyikan saat
  *   layar hasil tampil supaya ketukan "lanjut" tidak tertangkap joystick;
  * - tombol ronde (Menu, Kamera, ...) selama ronde di mode sentuh, termasuk di layar hasil;
- * - tombol ikon suara di pojok kanan bawah, kecuali selama ronde di mode sentuh (tempat
- *   tombol DOR); di saat itu ikon yang sama ada di baris tombol ronde.
+ * - tombol ikon suara di pojok kanan bawah hanya di layar judul dan selama ronde tanpa
+ *   mode sentuh. Di layar menu lain pojok itu milik tombol aksi menu (Selesai, Kembali),
+ *   yang di layar pendek menempel di bawah dan tertutup ikon; pengaturan suara ada di
+ *   layar Pengaturan, dan M / N tetap jalan. Selama ronde di mode sentuh pojok itu milik
+ *   tombol DOR, dan ikon yang sama ada di baris tombol ronde.
  * Ketiga kelas hanya menyentuh DOM kalau nilainya berubah.
  */
 function updateTouchLayers(): void {
@@ -225,7 +228,7 @@ function updateTouchLayers(): void {
   touch.setRoundActive(inRound && !overlay.isVisible);
   roundButtons.setOnline(mode === "onlinePlaying");
   roundButtons.setVisible(inRound && touch.isTouchMode);
-  audioToggles.setVisible(!(inRound && touch.isTouchMode));
+  audioToggles.setVisible(mode === "title" || (inRound && !touch.isTouchMode));
 }
 
 /**
