@@ -1,5 +1,16 @@
 import { BoxGeometry, Group, Mesh, MeshStandardMaterial } from "three";
-import { CABE_RAWIT_RANGE, POWER_UP_KINDS, THROWN_RANGE, type PowerUpKind } from "@mercon-mania/game";
+import {
+  BLAST_POWER_UPS,
+  CABE_RAWIT_RANGE,
+  computeBlastArea,
+  POWER_UP_KINDS,
+  THROWN_RANGE,
+  type BlastAxis,
+  type BlastType,
+  type GameMap,
+  type PowerUpKind,
+  type TileKind,
+} from "@mercon-mania/game";
 import { defaultLook, type CharacterLook } from "../../character/look";
 import { BOMB_TIERS, bombTier, type BombTier } from "../bombTiers";
 import { applyGosong, buildCharacter } from "../character/buildCharacter";
@@ -32,6 +43,7 @@ export type GuideSceneId =
   | "mode"
   | "controls"
   | "powerUps"
+  | "blastTypes"
   | "bombs"
   | "pocong"
   | "throws"
@@ -79,6 +91,8 @@ export function buildGuideScene(id: GuideSceneId, look: CharacterLook): GuideSce
       return controlsScene(look);
     case "powerUps":
       return powerUpsScene();
+    case "blastTypes":
+      return blastTypesScene();
     case "bombs":
       return bombsScene();
     case "pocong":
@@ -185,10 +199,16 @@ function controlsScene(look: CharacterLook): GuideScene {
   };
 }
 
-/** Power-up: keempat power-up berjejer, melayang dan berputar seperti di arena. */
+/**
+ * Power-up statistik (bukan jenis mercon), dipajang di halaman Power-up. Jenis mercon
+ * punya halaman sendiri (blastTypesScene).
+ */
+export const STAT_POWER_UPS: readonly PowerUpKind[] = POWER_UP_KINDS.filter((kind) => BLAST_POWER_UPS[kind] === undefined);
+
+/** Power-up: keempat power-up statistik berjejer, melayang dan berputar seperti di arena. */
 function powerUpsScene(): GuideScene {
   const root = new Group();
-  const items = POWER_UP_KINDS.map((kind, index) => {
+  const items = STAT_POWER_UPS.map((kind, index) => {
     const item = addPowerUp(root, kind, (index - 1.5) * 1.5, 0);
     item.group.scale.setScalar(SHOWCASE_SCALE);
     return item;
@@ -199,6 +219,147 @@ function powerUpsScene(): GuideScene {
       items.forEach((item, index) => spinPowerUp(item, seconds, index));
     },
   };
+}
+
+/**
+ * Satu contoh di adegan jenis mercon: bentuk, sumbu, serta tiang dan kardus di panggung
+ * (koordinat panggung, petak tengah di (0, 0)).
+ */
+interface BlastDemo {
+  powerUp: PowerUpKind;
+  blastType: BlastType;
+  axis: BlastAxis;
+  walls: readonly { x: number; z: number }[];
+  crates: readonly { x: number; z: number }[];
+}
+
+/**
+ * Tiga contoh yang bergantian, semuanya jangkauan 2 dari petak tengah:
+ * - roket: garis 4 petak ke kiri dan kanan (terpotong tepi panggung di 3).
+ * - kincir: empat tiang di sekeliling, api melompatinya ke empat diagonal.
+ * - tembus: tiga kardus di sekeliling, api menembusnya.
+ */
+const BLAST_DEMOS: readonly BlastDemo[] = [
+  { powerUp: "roket", blastType: "roket", axis: "horizontal", walls: [], crates: [] },
+  {
+    powerUp: "kincir",
+    blastType: "kincir",
+    axis: "horizontal",
+    walls: [
+      { x: -1, z: -1 },
+      { x: 1, z: -1 },
+      { x: -1, z: 1 },
+      { x: 1, z: 1 },
+    ],
+    crates: [],
+  },
+  {
+    powerUp: "tembus",
+    blastType: "tembus",
+    axis: "horizontal",
+    walls: [],
+    crates: [
+      { x: 1, z: 0 },
+      { x: -1, z: 0 },
+      { x: 0, z: 1 },
+    ],
+  },
+];
+
+/** Lama satu contoh, dan detik mercon meledak di dalamnya. */
+const BLAST_DEMO_SECONDS = 3.2;
+const BLAST_DEMO_EXPLODE_AT = 2;
+
+const demoWallMaterial = new MeshStandardMaterial({ color: COLORS.pillarBrick, roughness: 0.9 });
+const demoWallGeometry = new BoxGeometry(0.9, 0.8, 0.9);
+
+/**
+ * Jenis mercon: roket, kincir, dan tembus bergantian ditaruh di tengah panggung lalu
+ * meledak. Power-up jenis itu melayang di pojok kiri belakang panggung.
+ * Petak apinya dihitung computeBlastArea dari game (bukan salinan aturan), jadi
+ * yang terlihat di sini pasti sama dengan di arena.
+ */
+function blastTypesScene(): GuideScene {
+  const root = new Group();
+  const demos = BLAST_DEMOS.map((demo) => buildBlastDemo(root, demo));
+  return {
+    root,
+    update(seconds) {
+      const slot = Math.floor(seconds / BLAST_DEMO_SECONDS) % demos.length;
+      const t = seconds % BLAST_DEMO_SECONDS;
+      const exploded = t >= BLAST_DEMO_EXPLODE_AT;
+      demos.forEach((demo, index) => {
+        const active = index === slot;
+        demo.group.visible = active;
+        showBomb(demo.bomb, active && !exploded, seconds, t / BLAST_DEMO_EXPLODE_AT);
+        demo.flames.visible = active && exploded && t < BLAST_DEMO_EXPLODE_AT + FLAME_SECONDS;
+        demo.crates.forEach((crate) => {
+          crate.visible = !exploded;
+        });
+        spinPowerUp(demo.powerUp, seconds, index);
+      });
+    },
+  };
+}
+
+/** Model satu contoh jenis mercon. Dipanggil sekali per contoh dari blastTypesScene. */
+function buildBlastDemo(
+  root: Group,
+  demo: BlastDemo,
+): { group: Group; bomb: BombModel; flames: Group; crates: Mesh[]; powerUp: PowerUpModel } {
+  const group = new Group();
+  root.add(group);
+  for (const wall of demo.walls) {
+    const block = new Mesh(demoWallGeometry, demoWallMaterial);
+    block.position.set(wall.x, 0.4, wall.z);
+    group.add(block);
+  }
+  const crates = demo.crates.map((crate) => addCrate(group, crate.x, crate.z));
+  const bomb = buildBomb(2, demo.blastType, demo.axis);
+  group.add(bomb.group);
+
+  const map = stageMap(demo);
+  const area = computeBlastArea(map, {
+    id: 0,
+    ownerId: 0,
+    kind: "mercon",
+    tileX: STAGE_OFFSET_X,
+    tileY: STAGE_OFFSET_Z,
+    fuseTicks: 0,
+    range: 2,
+    blastType: demo.blastType,
+    axis: demo.axis,
+    slide: null,
+    slideTicks: 0,
+  });
+  const tiles = area.flameTiles.map((tile) => ({ x: tile.x - STAGE_OFFSET_X, z: tile.y - STAGE_OFFSET_Z }));
+  const flames = addFlames(group, tiles);
+  const powerUp = addPowerUp(group, demo.powerUp, -3, -2);
+  return { group, bomb, flames, crates, powerUp };
+}
+
+/** Geser dari koordinat panggung (-3..3, -2..2) ke petak peta kecil 9 x 7 berpagar. */
+const STAGE_OFFSET_X = 4;
+const STAGE_OFFSET_Z = 3;
+
+/**
+ * Peta game seukuran panggung plus pagar: 9 x 7 petak, pagar di pinggir, dinding dan
+ * kardus dari contoh. Dipakai supaya computeBlastArea bisa menghitung api contoh itu.
+ */
+function stageMap(demo: BlastDemo): GameMap {
+  const width = 9;
+  const height = 7;
+  const tiles: TileKind[] = [];
+  for (let y = 0; y < height; y++) {
+    for (let x = 0; x < width; x++) {
+      const stage = { x: x - STAGE_OFFSET_X, z: y - STAGE_OFFSET_Z };
+      const border = x === 0 || y === 0 || x === width - 1 || y === height - 1;
+      const isWall = border || demo.walls.some((wall) => wall.x === stage.x && wall.z === stage.z);
+      const isCrate = demo.crates.some((crate) => crate.x === stage.x && crate.z === stage.z);
+      tiles.push(isWall ? "wall" : isCrate ? "crate" : "floor");
+    }
+  }
+  return { id: "gangKampung", width, height, tiles, spawns: [] };
 }
 
 /** Tingkat mercon: biasa, kuat, dan dahsyat berjejer, berdenyut dengan sumbu menyala. */

@@ -67,6 +67,7 @@ export {
   THROWN_RANGE,
 } from "./throws";
 export {
+  BLAST_POWER_UPS,
   MAX_BOMB_CAPACITY,
   MAX_BOMB_RANGE,
   MAX_SPEED_TILES_PER_SECOND,

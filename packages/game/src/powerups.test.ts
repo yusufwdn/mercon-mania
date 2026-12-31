@@ -52,7 +52,7 @@ describe("hidden power-ups", () => {
     const ratio = hidden / crates;
     expect(ratio).toBeGreaterThan(POWER_UP_DROP_CHANCE - 0.05);
     expect(ratio).toBeLessThan(POWER_UP_DROP_CHANCE + 0.05);
-    expect([...kinds].sort()).toEqual(["bombs", "kick", "range", "speed"]);
+    expect([...kinds].sort()).toEqual(["bombs", "kick", "kincir", "range", "roket", "speed", "tembus"]);
   });
 });
 
@@ -105,6 +105,19 @@ describe("collecting power-ups", () => {
 
   it("Sepatu Lebaran adds one tile per second (20 units per tick)", () => {
     expect(walkOnto("speed").players[0]?.speed).toBe(100);
+  });
+
+  it("a bomb type replaces the blast shape, and the latest one wins", () => {
+    expect(walkOnto("kincir").players[0]?.blastType).toBe("kincir");
+    const roket = walkOnto("tembus", { tileX: 2, tileY: 1, blastType: "roket" });
+    expect(roket.players[0]?.blastType).toBe("tembus");
+  });
+
+  it("does not change bombs that were placed before the pickup", () => {
+    const placed = tick(makeState(CORRIDOR, [{ tileX: 2, tileY: 1 }], [], { powerUps: [{ tileX: 3, tileY: 1, kind: "roket" }] }), [PRESS_BOMB]).state;
+    const after = run(placed, 10, [WALK_RIGHT]);
+    expect(after.players[0]?.blastType).toBe("roket");
+    expect(after.bombs[0]?.blastType).toBe("plus");
   });
 
   it("is picked up once the player's center enters the tile", () => {

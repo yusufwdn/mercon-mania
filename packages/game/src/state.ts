@@ -128,8 +128,10 @@ export interface FlameState {
  * - bombs: Mercon Renteng, jumlah mercon aktif +1
  * - speed: Sepatu Lebaran, kecepatan lari +1 petak/detik
  * - kick: Sandal Jepit, bisa menendang mercon (sejak v0.3)
+ * - roket, kincir, tembus: jenis mercon (sejak v0.6). Mengganti bentuk ledakan pemain
+ *   (BlastType) dengan bentuk yang namanya sama, sampai mengambil jenis lain.
  */
-export type PowerUpKind = "range" | "bombs" | "speed" | "kick";
+export type PowerUpKind = "range" | "bombs" | "speed" | "kick" | "roket" | "kincir" | "tembus";
 
 /** Satu power-up di satu petak, entah masih tersembunyi di kardus atau sudah tergeletak. */
 export interface PowerUpState {

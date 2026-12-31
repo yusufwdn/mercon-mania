@@ -481,7 +481,7 @@ export class GameView {
       activeIds.add(bomb.id);
       let model = this.bombs.get(bomb.id);
       if (model === undefined) {
-        model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb(bomb.range);
+        model = bomb.kind === "cabeRawit" ? buildCabeRawit() : buildBomb(bomb.range, bomb.blastType, bomb.axis);
         this.effectsRoot.add(model.group);
         this.bombs.set(bomb.id, model);
       }

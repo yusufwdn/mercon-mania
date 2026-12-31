@@ -1,24 +1,37 @@
 import { getTile, type GameMap, type TilePos } from "./map";
 import type { Rng } from "./rng";
-import type { GameEvent, PlayerState, PowerUpKind, PowerUpState } from "./state";
+import type { BlastType, GameEvent, PlayerState, PowerUpKind, PowerUpState } from "./state";
 import { tilesPerSecondToUnitsPerTick, unitsToTile } from "./units";
 
 /** Peluang sebuah kardus menyimpan power-up (docs/design/game-design.md Bagian 5). */
 export const POWER_UP_DROP_CHANCE = 0.3;
 
-/** Semua jenis power-up. */
-export const POWER_UP_KINDS: readonly PowerUpKind[] = ["range", "bombs", "speed", "kick"];
+/** Semua jenis power-up, urutan ini juga urutan tampil di layar Cara main. */
+export const POWER_UP_KINDS: readonly PowerUpKind[] = ["range", "bombs", "speed", "kick", "roket", "kincir", "tembus"];
+
+/** Power-up jenis mercon dan bentuk ledakan yang diberikannya. */
+export const BLAST_POWER_UPS: Readonly<Partial<Record<PowerUpKind, BlastType>>> = {
+  roket: "roket",
+  kincir: "kincir",
+  tembus: "tembus",
+};
 
 /**
  * Bobot undian jenis power-up. Sandal Jepit hanya berguna sekali (setelah punya, yang
- * berikutnya tidak berefek), jadi peluangnya dibuat lebih kecil.
- * Dengan bobot 3, 3, 3, 1: masing-masing 30% dan Sandal Jepit 10%.
+ * berikutnya tidak berefek), dan jenis mercon mengubah cara main, jadi peluangnya dibuat
+ * kecil supaya terasa spesial.
+ * Dengan bobot 3, 3, 3, 1, 1, 1, 1 (total 13): statistik masing-masing sekitar 23%,
+ * Sandal Jepit dan setiap jenis mercon sekitar 7,7%. Nilai awal v0.6, disetel saat
+ * playtest (simulasi bot: packages/game/scripts/blastBalance.ts).
  */
 export const POWER_UP_WEIGHTS: Readonly<Record<PowerUpKind, number>> = {
   range: 3,
   bombs: 3,
   speed: 3,
   kick: 1,
+  roket: 1,
+  kincir: 1,
+  tembus: 1,
 };
 
 /** Batas statistik pemain (docs/design/game-design.md Bagian 4.2). */
@@ -167,6 +180,8 @@ export function collectPowerUps(
 /**
  * Menaikkan satu statistik pemain sesuai jenis power-up, tidak melewati batasnya.
  * Power-up yang diambil saat statistik sudah mentok tetap habis, hanya tidak berefek.
+ * Jenis mercon mengganti bentuk ledakan pemain (keputusan v0.6 8A: permanen sampai
+ * mengambil jenis lain); mercon yang sudah ditaruh tidak berubah.
  *
  * Contoh kecepatan: 4 petak/detik = 80 unit/tick, +1 petak/detik = +20 unit/tick,
  * jadi 80 -> 100 -> 120 -> 140 (batas 7 petak/detik).
@@ -184,6 +199,10 @@ export function applyPowerUp(player: PlayerState, kind: PowerUpKind): PlayerStat
     }
     case "kick":
       return { ...player, canKick: true };
+    case "roket":
+    case "kincir":
+    case "tembus":
+      return { ...player, blastType: kind };
   }
 }
 

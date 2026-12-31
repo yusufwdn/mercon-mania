@@ -163,6 +163,14 @@ describe("respawning", () => {
     expect(player?.invulnerableTicks).toBe(INVULNERABLE_TICKS);
   });
 
+  it("keeps the bomb type through a respawn", () => {
+    const start = thrAboutToBurn(0);
+    const holding = { ...start, players: start.players.map((player) => (player.id === 0 ? { ...player, blastType: "kincir" as const } : player)) };
+    const respawned = run(tick(holding, []).state, RESPAWN_TICKS);
+    expect(respawned.players[0]?.status).toBe("alive");
+    expect(respawned.players[0]?.blastType).toBe("kincir");
+  });
+
   it("does not burn while invulnerable, and burns again afterwards", () => {
     const fresh = makeState(OPEN, [{ tileX: 4, tileY: 2, invulnerableTicks: 3 }, { tileX: 7, tileY: 3 }], [], {
       mode: "thr",
