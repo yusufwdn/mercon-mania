@@ -15,8 +15,8 @@ Bertahan Hidup pemain tersisa terakhir menang; di mode THR pemegang amplop THR t
 saat waktu habis yang menang.
 
 - Genre: party game arena maze, real-time.
-- Platform: browser di laptop/PC (keyboard). Gamepad direncanakan tetapi belum dibuat.
-  Kontrol layar sentuh untuk HP menyusul (v0.6).
+- Platform: browser di laptop/PC (keyboard) dan HP posisi landscape (layar sentuh, v0.6).
+  Gamepad direncanakan tetapi belum dibuat.
 - Durasi ronde: 3, 4, atau 5 menit (bisa diatur).
 - Nada: konyol dan chaos, aman untuk semua umur. Tidak ada darah, kena ledakan
   menghasilkan efek gosong kartun.
@@ -48,6 +48,12 @@ saat waktu habis yang menang.
 
 Kalau beberapa arah ditahan bersamaan, arah yang terakhir ditekan yang dipakai. Melepas
 arah itu mengembalikan ke arah sebelumnya yang masih ditahan.
+
+Layar sentuh (v0.6, ADR-0022): joystick mengambang di separuh kiri layar untuk gerak
+empat arah, tombol DOR di kanan bawah untuk menaruh mercon. Kontrol sentuh muncul
+otomatis begitu layar disentuh, hilang lagi kalau keyboard dipakai, dan digabung ke
+pemain 1. Menu, Kamera, Peta baru, efek suara, dan musik ada di tombol kecil kiri atas.
+HP dipakai landscape; saat dipegang tegak muncul layar "Putar HP kamu".
 
 Tendang mercon (setelah punya Sandal Jepit, v0.3) dilakukan dengan berjalan menabrak
 mercon, tanpa tombol tambahan.
@@ -378,7 +384,7 @@ Sejak v0.2:
 | Sandal Jepit | Power-up tendang mercon (Bagian 5). | v0.3 |
 | Lemparan Penonton | Di 60 detik terakhir, penonton di luar arena melempar mercon ke arena. Jeda lemparan menyempit dari 3 detik ke 0,5 detik. Setiap lemparan mengincar satu pemain hidup yang diundi (pocong dan pemain gosong tidak diincar), lalu petak tujuannya diundi dari petak lantai kosong yang berjarak 0 sampai 5 petak (Manhattan) dari pemain itu, termasuk petak tempat ia berdiri. Kalau tidak ada pemain hidup atau semua petak di sekitarnya terisi, petak diundi dari seluruh arena. Petak tujuan ditandai cincin merah selama mercon terbang (1 detik); setelah mendarat, mercon meledak 1,5 detik kemudian dengan jangkauan 2. Mercon lemparan tidak punya pemilik dan memakai aturan mercon biasa. Urutan undian berasal dari seed ronde. | v0.3, sasaran dekat pemain sejak v0.6 |
 | Bahaya arena | Kejadian khas tiap peta (Bagian 8). Kemunculan pertama di detik acak 15-30 (dari seed ronde), lalu setiap 20 detik dihitung dari awal kemunculan sebelumnya. Setiap kemunculan didahului peringatan 2 detik (tanda di arena, banner, dan suara). Bahaya yang sedang berjalan saat ronde selesai dihentikan. | v0.4 |
-| Jenis mercon | Pemain memilih jenis mercon sebelum main: renteng (lurus jauh), air mancur (plus), bantingan (diagonal). Perlu balancing. | v0.6 |
+| Jenis mercon | Kembang Api Roket, Kembang Api Kincir, dan Mercon Tembus mengubah bentuk ledakan pemain (Bagian 4.3). Didapat sebagai power-up dari kardus (Bagian 5), bukan dipilih sebelum main: pilihan di lobby membuat satu jenis selalu paling untung untuk tiap peta, sedangkan sebagai power-up semua pemain mulai sama dan jenis yang kuat tetap langka. | v0.6 |
 
 Angka pada tabel (jeda cabe rawit, jeda lemparan, dan lain-lain) adalah angka awal
 untuk playtest. Pocong, Lemparan Penonton, dan Bahaya arena bisa dimatikan di
@@ -470,7 +476,7 @@ Untuk dev, pengaturan lokal bisa ditimpa lewat URL (`?players=`, `?humans=`, `?b
 | v0.4 | Peta Lapangan dan Pinggir Kali, bahaya arena ketiga peta, mode THR |
 | Tahap seni | Aset Google Flow sekaligus: tekstur arena, genteng, motif kain, panorama layar judul, partikel, ikon, logo, musik. Tidak terikat versi. Online dikerjakan lebih dulu (keputusan v0.5), aset menyusul paling lambat sebelum rilis publik |
 | v0.5 | Online: room, kode join 6 karakter, sampai 8 pemain, prediksi gerak, sambung ulang, daftar pemain dan ping, mode kamera, deploy |
-| v0.6 | Kontrol layar sentuh untuk HP, jenis mercon |
+| v0.6 | Kontrol layar sentuh untuk HP, lemparan penonton mengincar pemain, file efek suara dan musik latar, bentuk ledakan dan power-up jenis mercon |
 
 ## 13. Pertanyaan terbuka
 

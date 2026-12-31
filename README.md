@@ -47,6 +47,9 @@ bisa makan waktu sekitar satu menit.
 - **Power-up dari kardus.** Bubuk Mesiu (jangkauan ledakan), Mercon Renteng (jumlah
   mercon), Sepatu Lebaran (kecepatan), dan Sandal Jepit (menendang mercon). Bentuk dan
   warna mercon menunjukkan jangkauannya: biasa, kuat, dahsyat.
+- **Jenis mercon.** Tiga power-up langka mengubah bentuk ledakan: Kembang Api Roket (lurus
+  jauh searah hadap), Kembang Api Kincir (diagonal, melompati tiang), dan Mercon Tembus
+  (menembus kardus).
 - **Twist.** Pemain yang gosong bangkit jadi pocong yang masih bisa menaruh mercon kecil.
   Di menit terakhir penonton di luar arena ikut melempar mercon. Semua twist bisa
   dimatikan di Atur ronde.
@@ -54,15 +57,19 @@ bisa makan waktu sekitar satu menit.
 - **Main lokal** 1 sampai 2 pemain di satu keyboard, atau **main online** sampai 8 orang
   di perangkat masing-masing. Pemain yang koneksinya putus bisa masuk lagi ke ronde yang
   sama.
+- **Bisa dari HP** dengan joystick layar sentuh, HP posisi landscape.
 - **Rangkaian ronde** dengan skor, sampai ada juara.
 - **Kustomisasi karakter** yang ikut terbawa ke room online.
-- **Tekstur dan suara dibuat lewat kode** (canvas dan Web Audio), jadi game jalan tanpa
-  file aset. File gambar atau suara bisa menggantikannya kapan saja.
+- **Efek suara dan musik latar** dari file mp3, dengan sintesis Web Audio sebagai cadangan.
+  Efek suara dan musik bisa dimatikan terpisah.
+- **Tekstur dibuat lewat kode** (canvas), jadi game jalan tanpa file gambar. File gambar
+  bisa menggantikannya kapan saja.
 
 ## Cara main
 
 Taruh mercon untuk menghancurkan kardus dan menjebak lawan, lalu kabur sebelum meledak.
-Ledakan menjalar lurus ke empat arah dan memicu mercon lain yang terkena.
+Ledakan menjalar lurus ke empat arah (kecuali jenis mercon dari power-up) dan memicu
+mercon lain yang terkena.
 
 | Aksi | Pemain 1 | Pemain 2 (lokal) |
 |---|---|---|
@@ -70,6 +77,9 @@ Ledakan menjalar lurus ke empat arah dan memicu mercon lain yang terkena.
 | Taruh mercon | Spasi | Enter |
 
 Saat main online, kedua set tombol itu bisa dipakai.
+
+Di HP: geser jempol di separuh kiri layar untuk jalan, ketuk DOR di kanan bawah untuk
+menaruh mercon. Tombol Menu, Kamera, Peta baru, efek suara, dan musik ada di kiri atas.
 
 | Tombol | Fungsi |
 |---|---|
@@ -189,7 +199,7 @@ Alasan setiap keputusan teknis tercatat sebagai ADR di
 | v0.3 | Pocong, Sandal Jepit, Lemparan Penonton, tingkat mercon, skor antar ronde | selesai |
 | v0.4 | Lapangan dan Pinggir Kali, bahaya arena, mode THR | selesai |
 | v0.5 | Online: room, kode join, sampai 8 pemain, sambung ulang, deploy | selesai |
-| v0.6 | Kontrol layar sentuh untuk HP, jenis mercon | rencana |
+| v0.6 | Kontrol layar sentuh untuk HP, musik latar, jenis mercon | selesai |
 
 Setiap versi yang selesai ditandai tag git (`v0.1.0`, `v0.2.0`, dan seterusnya). Isi tiap
 versi ada di [CHANGELOG.md](CHANGELOG.md).
