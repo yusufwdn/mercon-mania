@@ -6,10 +6,18 @@
   width: 1000px;
 }
 
+/* minmax(0, 1fr) supaya kolom boleh lebih sempit dari isinya; lihat .map-picker. */
 .settings-form {
   display: grid;
-  grid-template-columns: 1fr 1fr;
+  grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
   gap: 14px;
+}
+
+/* Layar sempit (HP kecil landscape): dua kolom terlalu sempit untuk tombol bersambung. */
+@media (max-width: 720px) {
+  .settings-form {
+    grid-template-columns: minmax(0, 1fr);
+  }
 }
 
 .settings-card {
@@ -94,10 +102,13 @@
   background: var(--gold);
 }
 
-/* Kartu peta bergambar denah. */
+/*
+ * Kartu peta bergambar denah. minmax(0, 1fr): kolom 1fr biasa tidak mau lebih sempit dari
+ * lebar canvas denah, jadi di layar HP kecil kartu keempat keluar dari panel.
+ */
 .map-picker {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 10px;
   margin-bottom: 4px;
 }

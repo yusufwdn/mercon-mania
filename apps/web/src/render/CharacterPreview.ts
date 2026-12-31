@@ -21,6 +21,18 @@ const AUTO_SPIN_RAD_PER_SEC = 0.6;
 /** Seberapa jauh karakter berputar per piksel geseran mouse. */
 const DRAG_RAD_PER_PX = 0.012;
 
+/** Sudut pandang vertikal kamera (derajat) untuk kotak preview yang cukup lebar. */
+const BASE_FOV_DEG = 30;
+/** Posisi kamera dan titik yang dilihat. */
+const CAMERA_Y = 1.4;
+const CAMERA_Z = 4.6;
+const LOOK_AT_Y = 0.62;
+/**
+ * Setengah lebar panggung yang harus selalu masuk gambar, dalam satuan dunia: jari-jari
+ * lantai bundar 0,7 plus sedikit ruang.
+ */
+const STAGE_HALF_WIDTH = 0.9;
+
 /**
  * Panggung kecil untuk melihat satu karakter dari dekat, berputar pelan dan bisa diputar
  * dengan menggeser mouse.
@@ -33,7 +45,7 @@ export class CharacterPreview {
   private readonly container: HTMLElement;
   private readonly renderer: WebGLRenderer;
   private readonly scene = new Scene();
-  private readonly camera = new PerspectiveCamera(30, 1, 0.1, 50);
+  private readonly camera = new PerspectiveCamera(BASE_FOV_DEG, 1, 0.1, 50);
   /** Meja putar: karakter ditaruh di sini, yang diputar adalah meja ini. */
   private readonly turntable = new Group();
   private character: Group | null = null;
@@ -54,8 +66,8 @@ export class CharacterPreview {
     this.renderer.shadowMap.type = PCFSoftShadowMap;
     container.appendChild(this.renderer.domElement);
 
-    this.camera.position.set(0, 1.4, 4.6);
-    this.camera.lookAt(0, 0.62, 0);
+    this.camera.position.set(0, CAMERA_Y, CAMERA_Z);
+    this.camera.lookAt(0, LOOK_AT_Y, 0);
     this.addStage();
     this.scene.add(this.turntable);
     this.wireDrag();
@@ -78,6 +90,7 @@ export class CharacterPreview {
     const height = Math.max(1, this.container.clientHeight);
     this.renderer.setSize(width, height);
     this.camera.aspect = width / height;
+    this.camera.fov = previewFovDeg(this.camera.aspect);
     this.camera.updateProjectionMatrix();
   }
 
@@ -143,4 +156,26 @@ export class CharacterPreview {
     canvas.addEventListener("pointerup", endDrag);
     canvas.addEventListener("pointercancel", endDrag);
   }
+}
+
+/**
+ * Sudut pandang vertikal kamera preview untuk perbandingan lebar/tinggi `aspect`.
+ *
+ * PerspectiveCamera mematok sudut vertikal, jadi kotak yang sempit dan tinggi (misalnya
+ * 346 x 700 piksel di laptop 1024 x 768) memotong panggung di kiri dan kanan. Fungsi ini
+ * melebarkan sudut vertikal secukupnya supaya lebar STAGE_HALF_WIDTH di kiri-kanan tetap
+ * masuk; kotak yang lebar tetap memakai BASE_FOV_DEG.
+ *
+ * Contoh: jarak kamera ke titik lihat sekitar 4,67, jadi setengah sudut mendatar yang
+ * dibutuhkan atan(0,9 / 4,67) = 10,9 derajat. Aspect 0,5 -> sudut vertikal
+ * 2 x atan(tan(10,9) / 0,5) = 42 derajat. Aspect 1,5 -> 14,7 derajat, kalah dari 30,
+ * jadi tetap 30.
+ *
+ * Dipanggil dari resize(). Output dalam derajat, seperti PerspectiveCamera.fov.
+ */
+export function previewFovDeg(aspect: number): number {
+  const distance = Math.hypot(CAMERA_Y - LOOK_AT_Y, CAMERA_Z);
+  const halfHorizontal = Math.atan(STAGE_HALF_WIDTH / distance);
+  const neededVertical = 2 * Math.atan(Math.tan(halfHorizontal) / aspect);
+  return Math.max(BASE_FOV_DEG, (neededVertical * 180) / Math.PI);
 }
