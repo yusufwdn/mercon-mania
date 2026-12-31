@@ -3,9 +3,10 @@ import { createAudioToggleButton, setAudioToggleState } from "./audioIcons";
 
 /**
  * Dua tombol ikon kecil di pojok kanan bawah: efek suara dan musik nyala/mati.
- * Tampil di menu maupun selama ronde. Di ronde layar sentuh, pojok kanan bawah dipakai
- * tombol DOR, jadi main.ts menyembunyikan kelas ini dan tombol yang sama muncul di baris
- * tombol ronde (RoundButtons).
+ * Tampil di layar judul dan selama ronde (main.ts updateTouchLayers). Di layar menu lain
+ * pojok itu milik tombol aksi menu, jadi kelas ini disembunyikan. Di ronde layar sentuh,
+ * pojok kanan bawah dipakai tombol DOR, dan tombol yang sama muncul di baris tombol ronde
+ * (RoundButtons).
  *
  * Dibuat sekali dari main.ts. Klik langsung memanggil callback (AudioDirector.toggleEffects
  * dan toggleMusic): berbeda dengan tombol menu, klik di sini tidak bisa ikut terbaca
